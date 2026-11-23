@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+android/.gradle/
+android/.cxx/
+android/build/
+android/app/.cxx/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.env*

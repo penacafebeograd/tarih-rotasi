@@ -1,0 +1,709 @@
+import React, {useEffect, useMemo, useState} from 'react';
+import {
+  Alert, BackHandler, Image, Linking, Platform, Pressable, ScrollView,
+  StatusBar, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {useSharedValue} from 'react-native-reanimated';
+import {migrations, periods} from './content';
+import {ancestorsOf, childrenOf, historySource, orhanSource, rulerById, sultans, treeSource} from './dynasty';
+import {FamilyTree} from './FamilyTree';
+import {SourceGroup} from './SourceGroup';
+import {HistoryMap} from './HistoryMap';
+import {republicArticles} from './republic-articles';
+import {historyArticles} from './history-articles';
+import {worldArticles, worldPeriods, worldMapRoutes, worldTimeline, worldTopicYears} from './world-history';
+import {localizeArticle, localizeTopicTitle} from './article-localization';
+import {PreferenceProvider, usePreferences} from './preferences';
+import {languages} from './localization';
+import {rulerHighlight} from './palace-localization';
+import {contextFor, familyIndex, familySource} from './ruler-context';
+
+const tabs = [
+  {id: 'discover', label: 'Keşfet', icon: 'compass'},
+  {id: 'timeline', label: 'Zaman çizelgesi', icon: 'timeline'},
+  {id: 'migration', label: 'Göç rotaları', icon: 'route'},
+  {id: 'map', label: 'Harita', icon: 'map'},
+];
+const eraColors = ['#9A5337', '#356452', '#87612F', '#6C5149', '#45616C'];
+const periodCovers = {
+  steppe: require('./assets/discover-presteppe.webp'),
+  early: require('./assets/discover-early.webp'),
+  anatolia: require('./assets/discover-anatolia.webp'),
+  ottoman: require('./assets/discover-ottoman.webp'),
+  republic: require('./assets/discover-republic.webp'),
+  'world-origins': require('./assets/discover-world-origins.webp'),
+  'world-classical': require('./assets/discover-world-classical.webp'),
+  'world-networks': require('./assets/discover-world-networks.webp'),
+  'world-modern': require('./assets/discover-world-modern.webp'),
+};
+const normalize = value => value.toLocaleLowerCase('tr').normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+
+function useUI() {
+  const preferences = usePreferences();
+  const styles = useMemo(() => makeStyles(preferences.colors), [preferences.colors]);
+  return {...preferences, styles};
+}
+
+function Settings() {
+  const {styles, t, language, appearance, setLanguage, setAppearance} = useUI();
+  const options = (values, selected, select) => <View accessibilityRole="radiogroup" style={styles.list}>
+    {values.map(([id, label]) => <Pressable key={id} accessibilityRole="radio"
+      accessibilityState={{checked: selected === id}} onPress={() => select(id)}
+      style={[styles.option, selected === id && styles.optionActive]}>
+      <Text style={styles.rowTitle}>{label}</Text>
+      {selected === id && <Text accessible={false} style={styles.linkText}>✓</Text>}
+    </Pressable>)}
+  </View>;
+  return <>
+    <Heading title="Ayarlar"/>
+    <Text accessibilityRole="header" style={styles.section}>{t('Görünüm')}</Text>
+    {options([['system', t('Sistem')], ['light', t('Açık')], ['dark', t('Koyu')]], appearance, setAppearance)}
+    <Text accessibilityRole="header" style={styles.section}>{t('Dil')}</Text>
+    {options(languages, language, setLanguage)}
+    {language !== 'tr' && <Text style={styles.meta}>{t('Bazı tarih metinleri ve kaynaklar Türkçe gösterilir.')}</Text>}
+  </>;
+}
+
+function Icon({name, color}) {
+  const {styles, colors} = useUI();
+  color ??= colors.green;
+  const stroke = {borderColor: color};
+  const fill = {backgroundColor: color};
+  return <View style={styles.icon} accessible={false} importantForAccessibility="no-hide-descendants">
+    {name === 'compass' && <View style={[styles.compass, stroke]}><View style={[styles.needle, fill]}/></View>}
+    {name === 'timeline' && <View style={styles.timelineIcon}>
+      <View style={[styles.iconTrack, fill]}/>
+      {[0, 1, 2].map(index => <View key={index} style={[styles.iconDot, fill]}/>)}
+    </View>}
+    {name === 'route' && <View style={styles.routeIcon}>
+      <View style={[styles.routeIconLine, fill]}/>
+      <View style={[styles.routeIconDot, stroke]}/>
+      <View style={[styles.routeIconDot, stroke, styles.routeIconEnd]}/>
+    </View>}
+    {name === 'map' && <View style={[styles.mapIcon, stroke]}><View style={[styles.mapFold, fill]}/></View>}
+    {name === 'search' && <View style={[styles.lens, stroke]}><View style={[styles.handle, fill]}/></View>}
+  </View>;
+}
+
+function Action({children, style, onPress, label, role = 'button'}) {
+  const {styles, t} = useUI();
+  return <Pressable accessibilityRole={role} accessibilityLabel={label ? t(label) : undefined} onPress={onPress}
+    style={({pressed}) => [style, pressed && styles.pressed]}>
+    {children}
+  </Pressable>;
+}
+
+function Heading({title, subtitle}) {
+  const {styles, t} = useUI();
+  return <View style={styles.headingBlock}>
+    <Text accessibilityRole="header" style={styles.heading}>{t(title)}</Text>
+    {subtitle && <Text style={styles.subtitle}>{t(subtitle)}</Text>}
+  </View>;
+}
+
+function Row({title, detail, marker, onPress}) {
+  const {styles, t} = useUI();
+  return <Action style={styles.row} onPress={onPress}>
+    {marker && <View style={[styles.eraMark, {backgroundColor: marker}]}/>}
+    <View style={styles.copy}>
+      <Text style={styles.rowTitle}>{t(title)}</Text>
+      {detail && <Text style={styles.meta}>{t(detail)}</Text>}
+    </View>
+    <Text accessible={false} style={styles.chevron}>›</Text>
+  </Action>;
+}
+
+async function openSource(url, t = text => text) {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert(t('Kaynak açılamadı'), t('Bağlantıyı daha sonra tekrar deneyin.'));
+  }
+}
+
+function Source({url, label = 'Kaynağı aç', shortLabel}) {
+  const {styles, t} = useUI();
+  return <Action role="link" label={label} style={styles.source} onPress={() => openSource(url, t)}>
+    <Text style={styles.sourceText}>{shortLabel || t(label)}</Text>
+    <Text accessible={false} style={styles.sourceText}>↗</Text>
+  </Action>;
+}
+
+function Scene({image, caption}) {
+  const {styles, t} = useUI();
+  return <View style={styles.scene}>
+    <Image source={image} style={styles.sceneImage} accessible={false}/>
+    <Text style={styles.sceneCaption}>{t(caption)} · {t('Yapay zekâ ile canlandırma')}</Text>
+  </View>;
+}
+
+function RulerCard({ruler, onOpen, relation}) {
+  const {styles, t} = useUI();
+  const {portrait} = ruler;
+  return <Action style={styles.rulerCard} onPress={() => onOpen(ruler)}>
+    {portrait ? <Image source={portrait.thumb} style={styles.rulerThumb} resizeMode="contain" accessible={false}/>
+      : <View style={styles.rulerThumb}/>}
+    <View style={styles.copy}>
+      {relation && <Text style={styles.date}>{t(relation)}</Text>}
+      <Text style={styles.rowTitle}>{ruler.name}</Text>
+      <Text style={styles.meta}>{t(ruler.reign)}</Text>
+    </View>
+    <Text accessible={false} style={styles.chevron}>›</Text>
+  </Action>;
+}
+
+function Dynasty({openRuler, camera}) {
+  const {styles, colors, t} = useUI();
+  const [name, setName] = useState('');
+  const [mode, setMode] = useState('tree');
+  const term = normalize(name.trim());
+  const inTree = mode === 'tree';
+  const entries = sultans.filter(ruler => normalize(ruler.name).includes(term));
+  return <View style={styles.scroller}>
+    <View style={styles.dynastyHeader}>
+      <Heading title="Osmanlı hanedanı" subtitle="36 padişah · baba–oğul bağları"/>
+      <View style={styles.dynastySwitch} accessibilityRole="tablist">
+        {[['tree', 'Soy ağacı'], ['reign', 'Padişah bul']].map(([id, label]) =>
+          <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected: mode === id}}
+            onPress={() => setMode(id)} style={[styles.dynastyMode, mode === id && styles.dynastyModeActive]}>
+            <Text style={styles.rowTitle}>{t(label)}</Text>
+          </Pressable>)}
+      </View>
+      <SourceGroup sources={[
+        ['Türk Tarih Kurumu · Padişahlar', historySource],
+        ['Belleten · Orhan Gazi', orhanSource],
+        ['Louvre · Tarihî hanedan ağacı', treeSource],
+        ['Çağatay Uluçay · Aile kayıtları', familySource],
+      ]} onOpenSource={url => openSource(url, t)}/>
+      {inTree && <Text style={styles.meta}>{t('Sürükle veya iki parmakla yakınlaştır. Portre kaynak açar, isim bilgi kartını.')}</Text>}
+    </View>
+    {inTree ? <FamilyTree camera={camera} onOpenRuler={openRuler} onOpenPortrait={url => openSource(url, t)}/> :
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} style={styles.scroller}>
+    <View style={styles.search}>
+      <Icon name="search"/>
+      <TextInput accessibilityLabel={t('Padişah ara')} style={styles.input} value={name}
+        onChangeText={setName} placeholder={t('Padişah ara')} placeholderTextColor={colors.muted} autoCorrect={false}/>
+    </View>
+    {!term && <Text style={styles.meta}>{t('Tahta çıkış sırasına göre')}</Text>}
+    <View style={styles.dynastyList}>
+      {entries.map(ruler => <RulerCard key={ruler.id} ruler={ruler} onOpen={openRuler}/>)}
+    </View>
+    {!entries.length && <Text style={styles.body}>{t('Eşleşen padişah bulunamadı.')}</Text>}
+    </ScrollView>}
+  </View>;
+}
+
+function FamilyNames({title, names}) {
+  const {styles, t} = useUI();
+  const [expanded, setExpanded] = useState(false);
+  return <View style={styles.dynastyIntro}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.familyToggle}
+      onPress={() => setExpanded(previous => !previous)}>
+      <Text style={styles.rowTitle}>{t(title)}{names.length ? ` (${names.length})` : ''}</Text>
+      <Text accessible={false} style={styles.chevron}>{expanded ? '−' : '+'}</Text>
+    </Pressable>
+    {expanded && <Text selectable style={styles.body}>
+      {names.length ? names.join(' · ') : t('Bu kişi için derlenen kaynaklarda isim bulunamadı.')}
+    </Text>}
+  </View>;
+}
+
+function RulerDetail({ruler, openRuler}) {
+  const {styles, t, language} = useUI();
+  const {portrait} = ruler;
+  const parent = rulerById.get(ruler.parentId);
+  const children = childrenOf(ruler.id);
+  const siblings = parent ? childrenOf(parent.id).filter(item => item.id !== ruler.id) : [];
+  const ancestors = ancestorsOf(ruler.id);
+  const facts = contextFor(ruler.id);
+  return <>
+    <Heading title={ruler.name} subtitle={t(ruler.reign)}/>
+    <View style={styles.portrait}>
+      <Text accessibilityRole="header" style={styles.section}>{t('Saray ve yönetim merkezi')}</Text>
+      <Text style={styles.rowTitle}>{t(facts.seat)}</Text>
+      <Text style={styles.meta}>{t(facts.seatNote)}</Text>
+      <Source url={facts.seatSource} label="Saray kaynağını aç"/>
+    </View>
+    <Text style={styles.body}>{rulerHighlight(language, ruler.id, facts.summary)}</Text>
+    <Text accessibilityRole="header" style={styles.section}>{t('Aile kayıtları')}</Text>
+    <Text style={styles.meta}>{t('Derlenen adlar kaynaklarda geçen bir seçkidir. Aynı adı taşıyan kişiler ve farklı yazımlar bulunabilir.')}</Text>
+    <FamilyNames title="Eşler ve hanımlar" names={facts.partners}/>
+    <FamilyNames title="Diğer çocukları" names={facts.otherChildren}/>
+    <Source url={familyIndex} label="Uluçay · Kadınlar ve kızlar"/>
+    {facts.additionalSource && <Source url={facts.additionalSource} label="Aileye ilişkin ek kaynak"/>}
+    <View style={styles.dynastyIntro}>
+      <Text accessibilityRole="header" style={styles.section}>{t('Soy ağacındaki yeri')}</Text>
+      {parent && <RulerCard ruler={parent} relation="Babası" onOpen={openRuler}/>}
+      <View style={styles.rulerBranch}>
+        <View style={styles.rulerLine}/>
+        <View style={styles.currentRuler}>
+          {portrait && <Image source={portrait.thumb} style={styles.rulerThumb} resizeMode="contain" accessible={false}/>}
+          <Text style={styles.currentRulerText}>{ruler.name}</Text>
+        </View>
+        {!!children.length && <Text style={styles.date}>{t('Padişah olan oğulları')}</Text>}
+        {children.map(child => <RulerCard key={child.id} ruler={child} onOpen={openRuler}/>)}
+      </View>
+      {!!siblings.length && <>
+        <Text style={styles.date}>{t('Padişah olan kardeşleri')}</Text>
+        {siblings.map(sibling => <RulerCard key={sibling.id} ruler={sibling} onOpen={openRuler}/>)}
+      </>}
+    </View>
+    {portrait && <>
+      <Text accessibilityRole="header" style={styles.section}>{t('Tarihî tasvir')}</Text>
+      <View style={styles.portrait}>
+        <Action role="link" label={ruler.name + ' portre kaynağı'} onPress={() => openSource(portrait.url, t)}>
+          <Image source={portrait.image} style={styles.fullPortrait} resizeMode="contain" accessible={false}/>
+        </Action>
+        <Text style={styles.meta}>{t(portrait.detail)}</Text>
+        <Text style={styles.meta}>{portrait.credit}</Text>
+        <Source url={portrait.url} label="Görsel kaynağını aç"/>
+      </View>
+    </>}
+    {ancestors.length > 1 && <>
+      <Text accessibilityRole="header" style={styles.section}>{t('Ataları')}</Text>
+      <View style={styles.list}>
+        {ancestors.map(ancestor => <Row key={ancestor.id} title={ancestor.name} onPress={() => openRuler(ancestor)}/>)}
+      </View>
+    </>}
+    <Source url={ruler.id < 3 ? orhanSource : historySource} label="Tarih kaynağını aç"/>
+  </>;
+}
+
+function PeriodCover({period, onPress}) {
+  const {styles, t} = useUI();
+  return <Action label={period.title} style={[styles.hero, styles.periodCover]} onPress={onPress}>
+    <Image source={periodCovers[period.id]} style={styles.heroImage} resizeMode="cover" accessible={false}/>
+    <View style={styles.coverShade}/>
+    <View style={styles.coverLine}>
+      <View style={styles.coverCopy}>
+        <Text style={styles.heroLink}>{t(period.date)}</Text>
+        <Text style={styles.coverTitle}>{t(period.title)}</Text>
+      </View>
+      <Text accessible={false} style={styles.coverArrow}>→</Text>
+    </View>
+  </Action>;
+}
+
+function HistoryCategories({category, setCategory}) {
+  const {styles, t} = useUI();
+  return <View accessibilityRole="tablist" style={styles.discoveryCategories}>
+    {[['turkic','Türk Tarihi'],['world','Dünya Tarihi']].map(([id,label]) => (
+      <Pressable key={id} accessibilityRole="tab" accessibilityLabel={t(label)} accessibilityState={{selected:category === id}}
+        style={[styles.discoveryCategory, category === id && styles.discoveryCategoryActive]} onPress={() => setCategory(id)}>
+        <Text style={[styles.discoveryCategoryText, category === id && styles.discoveryCategoryTextActive]}>{t(label)}</Text>
+      </Pressable>
+    ))}
+  </View>;
+}
+
+function Discover({query, setQuery, openPeriod, openTopic, category, setCategory}) {
+  const {styles, colors, language, t} = useUI();
+  const term = normalize(query.trim());
+  const visiblePeriods = category === 'world' ? worldPeriods : periods;
+  const results = term ? [...periods, ...worldPeriods].flatMap(period => [
+    {id: period.id, title: period.title, detail: period.date, open: () => openPeriod(period)},
+    ...period.topics.map(topic => ({
+      id: period.id + topic[0], title: localizeTopicTitle(topic[0], language), original: topic[0],
+      detail: period.title, open: () => openTopic(topic, period),
+    })),
+  ]).filter(item => [item.title, t(item.title), item.original].some(label => label && normalize(label).includes(term))) : [];
+
+  return <>
+    <Heading title="Tarih Rotası" subtitle="Türk tarihinden dünya tarihine"/>
+    <HistoryCategories category={category} setCategory={id => {setCategory(id); setQuery('');}}/>
+    <View style={styles.search}>
+      <Icon name="search"/>
+      <TextInput accessibilityLabel={t('Tarih konularında ara')} style={styles.input}
+        value={query} onChangeText={setQuery} placeholder={t('Kişi, olay veya dönem ara')}
+        placeholderTextColor={colors.muted} returnKeyType="search" autoCorrect={false}/>
+      {!!query && <Action label="Aramayı temizle" style={styles.clear} onPress={() => setQuery('')}>
+        <Text style={styles.chevron}>×</Text>
+      </Action>}
+    </View>
+    {term ? <>
+      <Text accessibilityRole="header" style={styles.section}>{t('Arama sonuçları')}</Text>
+      {results.length ? <View style={styles.list}>
+        {results.map(item => <Row key={item.id} title={item.title} detail={item.detail} onPress={item.open}/>)}
+      </View> : <Text accessibilityLiveRegion="polite" style={styles.body}>{t('Eşleşen konu bulunamadı.')}</Text>}
+    </> : <>
+      {category === 'turkic' && <Action style={styles.hero} onPress={() => openPeriod(periods[0])}>
+        {/* The illustration is atmospheric, with no historical claims. */}
+        <Image source={require('./assets/steppe.jpg')} style={styles.heroImage} accessible={false}/>
+        <View style={styles.heroShade}/>
+        <Text style={styles.heroTitle}>{t('Göktürklerden önce kimler vardı?')}</Text>
+        <Text style={styles.heroLink}>{t('İç Asya’yı keşfet')}  →</Text>
+      </Action>}
+      <Text accessibilityRole="header" style={styles.section}>{t('Dönemler')}</Text>
+      <View style={styles.list}>
+        {visiblePeriods.map(period => <PeriodCover key={period.id} period={period} onPress={() => openPeriod(period)}/>)}
+      </View>
+    </>}
+  </>;
+}
+
+function Timeline({openPeriod, openWorldMap, category, setCategory}) {
+  const {styles, colors, language, t} = useUI();
+  const world = category === 'world';
+  return <>
+    <Heading title="Zaman çizelgesi"/>
+    <HistoryCategories category={category} setCategory={setCategory}/>
+    <View style={styles.chronology}>
+      <View style={styles.chronologyLine}/>
+      {(world ? worldPeriods : periods).map((period, index) => <Action key={period.id} style={styles.timelineRow}
+        onPress={() => openPeriod(period)}>
+        <View style={[styles.timelineDot, {borderColor: world ? colors.green : eraColors[index]}]}/>
+        <View style={styles.copy}>
+          <Text style={styles.date}>{t(period.date)}</Text>
+          <Text style={styles.timelineTitle}>{t(period.title)}</Text>
+        </View>
+        <Text accessible={false} style={styles.chevron}>›</Text>
+      </Action>)}
+    </View>
+    {world && <>
+      <Text accessibilityRole="header" style={styles.section}>{t('Haritada dünya tarihinin dönüm noktaları')}</Text>
+      <View style={styles.list}>
+        {worldTimeline.map(([year, tr, en]) => <Row key={year} title={language === 'tr' ? tr : en}
+          detail={year < 0 ? (language === 'tr' ? 'MÖ ' + -year : -year + ' BCE') : String(year)}
+          onPress={() => openWorldMap(year)}/>)}
+      </View>
+    </>}
+  </>;
+}
+
+function MigrationList({openRoute, openWorldMap, category, setCategory}) {
+  const {styles, language, t} = useUI();
+  return <>
+    <Heading title="Göç rotaları"/>
+    <HistoryCategories category={category} setCategory={setCategory}/>
+    {category === 'world' ? <View style={styles.list}>
+      {Object.entries(worldMapRoutes).map(([year, route]) => <Row key={year} title={language === 'tr' ? route.title : route.titleEn}
+        detail={year} onPress={() => openWorldMap(Number(year))}/>)}
+    </View> : <View style={styles.routeList}>
+      {migrations.map(route => <Action key={route.name} style={styles.routeCard} onPress={() => openRoute(route)}>
+        <View style={styles.routeCardHeader}>
+          <View style={styles.routeBadge}><Icon name="route"/></View>
+          <View style={styles.copy}>
+            <Text style={styles.date}>{t(route.date)}</Text>
+            <Text style={styles.rowTitle}>{t(route.name)}</Text>
+          </View>
+          <Text accessible={false} style={styles.chevron}>›</Text>
+        </View>
+        <Text style={styles.meta}>{t(route.from)} → {t(route.to)}</Text>
+      </Action>)}
+    </View>}
+  </>;
+}
+
+function RouteDetail({route}) {
+  const {styles, t, language} = useUI();
+  const articleKey = route.name === 'Oğuzlar' ? 'Oğuz göçleri' : route.name;
+  const article = historyArticles[articleKey];
+  return <>
+    <Heading title={t(route.name)} subtitle={t(route.date)}/>
+    {route.name === 'Uygurlar' && <Scene image={require('./assets/turfan.jpg')} caption="Turfan vahası"/>}
+    <View style={styles.routePanel}>
+      <Text accessibilityRole="header" style={styles.routeHeading}>{t('Nereden nereye?')}</Text>
+      <View style={styles.stopList}>
+        <View style={styles.stopLine}/>
+        <RouteStop label="Çıkış" place={route.from}/>
+        <RouteStop label="Varış" place={route.to}/>
+      </View>
+    </View>
+    <View style={styles.details}>
+      <Text accessibilityRole="header" style={styles.section}>{t('Neden?')}</Text>
+      <Text style={styles.body}>{t(route.why)}</Text>
+      <View style={styles.divider}/>
+      <Text accessibilityRole="header" style={styles.section}>{t('Sonrasında ne oldu?')}</Text>
+      <Text style={styles.body}>{t(route.result)}</Text>
+    </View>
+    {article && <HistoryArticle article={localizeArticle(articleKey, article, language)}/>}
+  </>;
+}
+
+function RouteStop({label, place}) {
+  const {styles, t} = useUI();
+  return <View style={styles.stop}>
+    <View style={styles.stopDot}/>
+    <View style={styles.copy}>
+      <Text style={styles.stopLabel}>{t(label)}</Text>
+      <Text style={styles.stopPlace}>{t(place)}</Text>
+    </View>
+  </View>;
+}
+
+function PeriodDetail({period, openTopic, openDynasty, openWorldMap}) {
+  const {styles, colors, t, language} = useUI();
+  return <>
+    <View style={[styles.periodBanner, {borderLeftColor: eraColors[periods.indexOf(period)] ?? colors.green}]}>
+      <Heading title={t(period.title)} subtitle={t(period.date)}/>
+    </View>
+    {period.year != null && <Row title="Dönemi kürede aç" onPress={() => openWorldMap(period.year)}/>}
+    {period.id === 'ottoman' && <Scene image={require('./assets/istanbul.jpg')} caption="Osmanlı dönemi İstanbul’u"/>}
+    {period.id === 'ottoman' && <View style={styles.list}>
+      <Row title="Osmanlı hanedanı" detail="36 padişahın soy ağacı ve tarihî tasvirleri" onPress={openDynasty}/>
+    </View>}
+    <Text accessibilityRole="header" style={styles.section}>{t('Konular')}</Text>
+    <View style={styles.list}>
+      {period.topics.map(topic => <Row key={topic[0]} title={localizeTopicTitle(topic[0], language)}
+        onPress={() => openTopic(topic, period)}/>)}
+    </View>
+  </>;
+}
+
+function HistoryArticle({article}) {
+  const {styles, language, t} = useUI();
+  const sources = [...new Map([...article.sections.map(section => section[2]), ...article.sources]
+    .map(source => [source[1], source])).values()];
+  return <>
+    <SourceGroup sources={sources} onOpenSource={url => openSource(url, t)} alwaysSeparate/>
+    <View style={styles.article}>
+      {language !== 'tr' && !article.localized && <Text style={styles.meta}>{t('Bu bölümün metinleri Türkçe.')}</Text>}
+      <Text selectable style={styles.body}>{article.introduction}</Text>
+    </View>
+    {article.sections.map(([heading, text, [label, url]]) => <View key={heading} style={styles.article}>
+      <Text accessibilityRole="header" style={styles.section}>{heading}</Text>
+      <Text selectable style={styles.body}>{text}</Text>
+      <Source url={url} label={label} shortLabel={'[' + (sources.findIndex(source => source[1] === url) + 1) + ']'}/>
+    </View>)}
+  </>;
+}
+
+function TopicDetail({topic, period, openTopic, openMigrations, openDynasty, openWorldMap}) {
+  const {styles, t, language} = useUI();
+  const title = topic[0];
+  const original = republicArticles[title] || historyArticles[title] || worldArticles[title];
+  const article = original && localizeArticle(title, original, language);
+  return <>
+    <Heading title={localizeTopicTitle(title, language)} subtitle={article ? article.years : t(period.title)}/>
+    {worldTopicYears[title] != null && <Row title="Dönemi kürede aç" onPress={() => openWorldMap(worldTopicYears[title])}/>}
+    {article ? <HistoryArticle article={article}/> : <>
+      <View style={styles.article}><Text selectable style={styles.body}>{t(topic[1])}</Text></View>
+      <Source url={topic[2]}/>
+    </>}
+    {period.id === 'ottoman' && topic[0] === 'Hanedan ve devlet yönetimi' && <View style={styles.list}>
+      <Row title="Osmanlı hanedanı" detail="Soy ağacını ve tarihî tasvirleri aç" onPress={openDynasty}/>
+    </View>}
+    {topic[0] === 'Bozkırda bir göç günü' &&
+      <View style={styles.list}><Row title="Göç rotalarını keşfet" onPress={openMigrations}/></View>}
+    <Text accessibilityRole="header" style={styles.section}>{t('İlgili konular')}</Text>
+    <View style={styles.list}>
+      {period.topics.filter(item => item !== topic).map(item =>
+        <Row key={item[0]} title={localizeTopicTitle(item[0], language)} onPress={() => openTopic(item, period)}/>)}
+    </View>
+  </>;
+}
+
+function Atlas() {
+  const {styles, dark, t} = useUI();
+  const [tab, setTab] = useState('discover');
+  const [stack, setStack] = useState([]);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('turkic');
+  const camera = useSharedValue(null);
+  const [mapPosition, setMapPosition] = useState(1);
+  const [mapView, setMapView] = useState('globe');
+  const [globeYear, setGlobeYear] = useState(null);
+  const screen = stack.at(-1);
+  const back = () => setStack(previous => previous.slice(0, -1));
+  const push = item => setStack(previous => [...previous, item]);
+  const openPeriod = period => push({kind: 'period', period});
+  const openTopic = (topic, period) => push({kind: 'topic', topic, period});
+  const openDynasty = () => {
+    camera.value = null;
+    push({kind: 'dynasty'});
+  };
+  const openRuler = ruler => push({kind: 'ruler', ruler});
+  const selectTab = id => {
+    setStack([]);
+    setTab(id);
+  };
+  const openWorldMap = year => {
+    setGlobeYear(year);
+    setMapView('globe');
+    selectTab('map');
+  };
+
+  useEffect(() => {
+    if (!stack.length) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      setStack(previous => previous.slice(0, -1));
+      return true;
+    });
+    return () => listener.remove();
+  }, [stack.length]);
+
+  let page;
+  if (screen?.kind === 'settings') page = <Settings/>;
+  else if (screen?.kind === 'route') page = <RouteDetail route={screen.route}/>;
+  else if (screen?.kind === 'dynasty') page = <Dynasty openRuler={openRuler} camera={camera}/>;
+  else if (screen?.kind === 'ruler') page = <RulerDetail ruler={screen.ruler} openRuler={openRuler}/>;
+  else if (screen?.kind === 'period') page = <PeriodDetail period={screen.period} openTopic={openTopic} openDynasty={openDynasty}
+    openWorldMap={openWorldMap}/>;
+  else if (screen?.kind === 'topic') page = <TopicDetail topic={screen.topic} period={screen.period}
+    openTopic={openTopic} openMigrations={() => selectTab('migration')} openDynasty={openDynasty} openWorldMap={openWorldMap}/>;
+  else if (tab === 'map') page = <HistoryMap position={mapPosition} setPosition={setMapPosition}
+    view={mapView} setView={setMapView} globeYear={globeYear} onOpenSource={url => openSource(url, t)}
+    onOpenRepublic={() => openPeriod(periods.find(period => period.id === 'republic'))}/>;
+  else if (tab === 'timeline') page = <Timeline openPeriod={openPeriod} openWorldMap={openWorldMap}
+    category={category} setCategory={setCategory}/>;
+  else if (tab === 'migration') page = <MigrationList openRoute={route => push({kind: 'route', route})} openWorldMap={openWorldMap}
+    category={category} setCategory={setCategory}/>;
+  else page = <Discover query={query} setQuery={setQuery} openPeriod={openPeriod} openTopic={openTopic}
+    category={category} setCategory={setCategory}/>;
+
+  return <SafeAreaView testID="atlas-shell" style={styles.shell} edges={['top', 'left', 'right']}>
+    <StatusBar barStyle={dark ? 'light-content' : 'dark-content'}/>
+    {screen ? <View style={styles.backBar}>
+      <Action label="Geri" style={styles.back} onPress={back}>
+        <Text style={styles.backText}>{Platform.OS === 'ios' ? '‹' : '←'}  {t('Geri')}</Text>
+      </Action>
+    </View> : <View style={styles.utility}>
+      <Action label="Ayarlar" style={styles.settingsButton} onPress={() => push({kind: 'settings'})}>
+        <Text style={styles.linkText}>{t('Ayarlar')}</Text>
+      </Action>
+    </View>}
+    {screen?.kind === 'dynasty' ? page : <ScrollView key={tab + stack.length} keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag" contentContainerStyle={styles.content} style={styles.scroller}>
+      {page}
+    </ScrollView>}
+    <SafeAreaView style={styles.tabSurface} edges={['bottom']}>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        {tabs.map(item => {
+          const active = tab === item.id;
+          return <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected: active}}
+            accessibilityLabel={t(item.label)} onPress={() => selectTab(item.id)}
+            style={({pressed}) => [styles.tab, pressed && styles.pressed]}>
+            <View style={[styles.tabIcon, active && styles.activeIcon]}><Icon name={item.icon}/></View>
+            <Text style={[styles.tabText, active && styles.activeTabText]}>{t(item.label)}</Text>
+          </Pressable>;
+        })}
+      </View>
+    </SafeAreaView>
+  </SafeAreaView>;
+}
+
+export default function App() {
+  return <GestureHandlerRootView style={{flex: 1}}>
+    <SafeAreaProvider><PreferenceProvider><Atlas/></PreferenceProvider></SafeAreaProvider>
+  </GestureHandlerRootView>;
+}
+
+const serif = Platform.select({ios: 'Georgia', android: 'serif', default: 'Georgia'});
+const makeStyles = colors => StyleSheet.create({
+  shell: {flex: 1, backgroundColor: colors.paper},
+  utility: {width: '100%', maxWidth: 720, alignSelf: 'center', alignItems: 'flex-end', paddingHorizontal: 20},
+  settingsButton: {minHeight: 44, paddingHorizontal: 8, justifyContent: 'center'},
+  linkText: {color: colors.green, fontSize: 14, fontWeight: '700'},
+  option: {minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  optionActive: {backgroundColor: colors.light},
+  mapIcon: {width: 19, height: 15, borderWidth: 1.5, borderRadius: 3, alignItems: 'center'},
+  mapFold: {width: 1.5, height: '100%', transform: [{rotate: '20deg'}]},
+  scroller: {flex: 1},
+  content: {width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 30, gap: 16},
+  backBar: {width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line},
+  back: {alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', paddingRight: 20},
+  backText: {color: colors.green, fontSize: 16, fontWeight: '700'},
+  headingBlock: {gap: 7},
+  heading: {fontFamily: serif, fontSize: 37, fontWeight: '700', color: colors.ink},
+  subtitle: {fontSize: 16, color: colors.muted},
+  section: {fontSize: 19, fontWeight: '700', color: colors.ink},
+  copy: {flex: 1, gap: 4},
+  body: {fontSize: 17, lineHeight: 27, color: colors.ink},
+  meta: {fontSize: 14, lineHeight: 20, color: colors.muted},
+  date: {fontSize: 13, fontWeight: '700', color: colors.copper},
+  pressed: {opacity: 0.68},
+  search: {minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 12,
+    paddingRight: 4, backgroundColor: colors.surface, borderRadius: 13, borderWidth: 1, borderColor: colors.line},
+  input: {flex: 1, paddingVertical: 12, fontSize: 16, color: colors.ink},
+  clear: {width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'},
+  hero: {minHeight: 174, padding: 20, justifyContent: 'flex-end', gap: 9,
+    backgroundColor: colors.solid, borderRadius: 18, overflow: 'hidden'},
+  heroImage: {...StyleSheet.absoluteFillObject, width: '100%', height: '100%'},
+  heroShade: {...StyleSheet.absoluteFillObject, backgroundColor: '#14251CA6'},
+  heroTitle: {maxWidth: 350, fontFamily: serif, fontSize: 29, fontWeight: '700', color: colors.onSolid},
+  heroLink: {fontSize: 14, fontWeight: '700', color: colors.onSolidMuted},
+  periodCover: {minHeight: 162, padding: 16},
+  coverShade: {...StyleSheet.absoluteFillObject, backgroundColor: '#12221AA3'},
+  coverLine: {flexDirection: 'row', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between'},
+  coverCopy: {flex: 1, gap: 3},
+  coverTitle: {fontFamily: serif, fontSize: 23, fontWeight: '700', color: colors.onSolid},
+  coverArrow: {fontSize: 22, color: colors.onSolid},
+  discoveryCategories: {flexDirection:'row', gap:6, padding:4, backgroundColor:colors.light, borderRadius:12},
+  discoveryCategory: {flex:1, minHeight:46, alignItems:'center', justifyContent:'center', borderRadius:8, paddingHorizontal:6},
+  discoveryCategoryActive: {backgroundColor:colors.green},
+  discoveryCategoryText: {color:colors.green, fontWeight:'700', textAlign:'center'},
+  discoveryCategoryTextActive: {color:colors.canvas},
+  list: {backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
+    overflow: 'hidden', gap: StyleSheet.hairlineWidth},
+  row: {minHeight: 53, flexDirection: 'row', gap: 11, alignItems: 'center', paddingHorizontal: 14,
+    paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line},
+  rowTitle: {fontSize: 16, fontWeight: '700', color: colors.ink},
+  eraMark: {width: 4, height: 18, borderRadius: 3},
+  chevron: {fontSize: 24, color: colors.green},
+  chronology: {position: 'relative'},
+  chronologyLine: {position: 'absolute', width: 2, backgroundColor: colors.line, left: 6, top: 22, bottom: 26},
+  timelineRow: {minHeight: 79, flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 15, paddingRight: 5},
+  timelineDot: {marginTop: 4, width: 14, height: 14, borderRadius: 7, borderWidth: 3, backgroundColor: colors.paper},
+  timelineTitle: {fontFamily: serif, fontWeight: '700', fontSize: 21, color: colors.ink},
+  routeList: {gap: 12},
+  routeCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 15, padding: 15, gap: 11},
+  routeCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 11},
+  routeBadge: {width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.light},
+  routePanel: {backgroundColor: colors.solid, padding: 19, borderRadius: 17, gap: 16},
+  routeHeading: {color: colors.onSolid, fontSize: 17, fontWeight: '700'},
+  stopList: {gap: 18, position: 'relative'},
+  stopLine: {position: 'absolute', width: 1, left: 5, top: 8, bottom: 28, backgroundColor: '#BFCAB7'},
+  stop: {flexDirection: 'row', gap: 13},
+  stopDot: {width: 11, height: 11, borderRadius: 6, marginTop: 3, borderWidth: 2, borderColor: '#F1D1A3', backgroundColor: colors.solid},
+  stopLabel: {fontSize: 13, color: '#F1D1A3', fontWeight: '700'},
+  stopPlace: {fontSize: 18, color: colors.onSolid, fontWeight: '700'},
+  details: {gap: 7, paddingVertical: 3},
+  divider: {height: 1, backgroundColor: colors.line, marginVertical: 7},
+  periodBanner: {backgroundColor: colors.light, borderLeftWidth: 5, borderRadius: 15, padding: 18},
+  article: {backgroundColor: colors.surface, padding: 18, borderRadius: 14, borderWidth: 1, borderColor: colors.line},
+  scene: {borderRadius: 14, overflow: 'hidden', backgroundColor: colors.solid},
+  sceneImage: {width: '100%', height: 122},
+  sceneCaption: {paddingHorizontal: 12, paddingVertical: 7, fontSize: 12, color: colors.onSolid},
+  portrait: {gap: 10, padding: 12, borderRadius: 14,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line},
+  fullPortrait: {width: '100%', height: 280, borderRadius: 8, backgroundColor: colors.paper},
+  dynastyIntro: {padding: 13, gap: 10, borderRadius: 15, backgroundColor: colors.light},
+  dynastyHeader: {paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 9},
+  familyToggle: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44},
+  dynastySwitch: {flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12, backgroundColor: colors.light},
+  dynastyMode: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 6, minHeight: 44, borderRadius: 8},
+  dynastyModeActive: {backgroundColor: colors.surface},
+  dynastyList: {gap: 9},
+  rulerCard: {minHeight: 73, flexDirection: 'row', gap: 10, alignItems: 'center', padding: 8,
+    borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line},
+  rulerThumb: {width: 46, height: 58, borderRadius: 5, backgroundColor: colors.paper},
+  rulerBranch: {position: 'relative', gap: 9, paddingLeft: 13},
+  rulerLine: {position: 'absolute', width: 2, backgroundColor: colors.green, left: 3, top: 0, bottom: 15},
+  currentRuler: {flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8,
+    borderRadius: 12, backgroundColor: colors.green, minHeight: 52},
+  currentRulerText: {flex: 1, color: colors.onSolid, fontSize: 17, fontWeight: '700'},
+  source: {alignSelf: 'flex-start', minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 5},
+  sourceText: {fontSize: 12, flexShrink: 1, fontWeight: '600', color: colors.green},
+  tabSurface: {backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.line},
+  tabs: {flexDirection: 'row', alignSelf: 'center', width: '100%', maxWidth: 720, paddingHorizontal: 4, paddingVertical: 4},
+  tab: {flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 3, gap: 2},
+  tabIcon: {minWidth: 45, minHeight: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
+  activeIcon: {backgroundColor: colors.light},
+  tabText: {textAlign: 'center', fontSize: 12, color: colors.muted},
+  activeTabText: {color: colors.green, fontWeight: '700'},
+  icon: {width: 22, height: 22, alignItems: 'center', justifyContent: 'center'},
+  compass: {width: 17, height: 17, borderWidth: 1.5, borderRadius: 9, alignItems: 'center', justifyContent: 'center'},
+  needle: {width: 3, height: 9, borderRadius: 2, transform: [{rotate: '38deg'}]},
+  timelineIcon: {height: 17, width: 14, justifyContent: 'space-between', alignItems: 'center'},
+  iconTrack: {position: 'absolute', width: 1.5, top: 1, bottom: 1, left: 6.25},
+  iconDot: {width: 4, height: 4, borderRadius: 2},
+  routeIcon: {width: 19, height: 17, justifyContent: 'space-between'},
+  routeIconLine: {position: 'absolute', height: 1.5, width: 13, left: 3, top: 8, transform: [{rotate: '39deg'}]},
+  routeIconDot: {width: 6, height: 6, borderWidth: 1.5, borderRadius: 3},
+  routeIconEnd: {alignSelf: 'flex-end'},
+  lens: {width: 12, height: 12, borderWidth: 1.5, borderRadius: 6, marginRight: 3, marginBottom: 3},
+  handle: {position: 'absolute', height: 1.5, width: 6, right: -5, bottom: -2, transform: [{rotate: '45deg'}]},
+});

@@ -1,0 +1,33 @@
+workflows:
+  ios-device-preview:
+    name: Tarih Rotası - iPhone test
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: ad_hoc
+        bundle_identifier: com.tarihrotasi.app
+    scripts:
+      - name: Install JavaScript dependencies
+        script: npm ci
+      - name: Generate the iOS project
+        script: npx expo prebuild --platform ios --no-install
+      - name: Install CocoaPods dependencies
+        script: cd ios && pod install
+      - name: Apply the Apple signing profile
+        script: xcode-project use-profiles
+      - name: Build the signed iPhone test package
+        script: |
+          set -euo pipefail
+          workspace="$(find ios -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
+          if [ -z "$workspace" ]; then
+            echo "No Xcode workspace was generated"
+            exit 1
+          fi
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcode-project build-ipa --workspace "$workspace" --scheme "$scheme"
+    artifacts:
+      - build/ios/ipa/*.ipa
