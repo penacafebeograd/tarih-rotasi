@@ -1,11 +1,12 @@
 import React, {useState} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {localizeSource} from './article-localization';
 import {usePreferences} from './preferences';
 
 export function SourceGroup({sources, onOpenSource, alwaysSeparate = false}) {
   const {colors, language, t} = usePreferences();
+  const {top} = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const separate = alwaysSeparate || sources.length >= 4;
@@ -23,7 +24,8 @@ export function SourceGroup({sources, onOpenSource, alwaysSeparate = false}) {
       <Text style={[styles.link, {color: colors.green}]}>{t('Kaynakça')} ({sources.length}) →</Text>
     </Pressable>
     <Modal visible={open} onRequestClose={close}>
-      <SafeAreaView style={[styles.screen, {backgroundColor: colors.paper}]}>
+      <SafeAreaView edges={{top: 'maximum', right: 'additive', bottom: 'additive', left: 'additive'}}
+        style={[styles.screen, {backgroundColor: colors.paper, paddingTop: top}]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Geri')} style={styles.target} onPress={close}>
           <Text style={[styles.link, {color: colors.green}]}>← {t('Geri')}</Text>
         </Pressable>
