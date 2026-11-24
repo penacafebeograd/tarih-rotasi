@@ -32,9 +32,13 @@ workflows:
             exit 1
           fi
           scheme="$(basename "$workspace" .xcworkspace)"
-          xcode-project build-ipa --workspace "$workspace" --scheme "$scheme"
+          if ! xcode-project build-ipa --workspace "$workspace" --scheme "$scheme"; then
+            find /tmp/xcodebuild_logs -type f -name '*.log' -exec grep -nEi 'error:|fatal error|failed|ARCHIVE FAILED' {} + | tail -n 80 || true
+            exit 1
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
   ios-app-store: &ios_store_build
     <<: *ios_build
     name: Mapped Ages - App Store package
