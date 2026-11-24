@@ -3,9 +3,10 @@ import {useColorScheme} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {languages, translate} from './localization';
 
+
 const storedKey = '@tarih-rotasi/preferences-v1';
 const choices = ['system', 'light', 'dark'];
-const defaults = {language: 'tr', appearance: 'system'};
+const defaults = {language: 'en', appearance: 'system'};
 const colors = {
   light: {
     paper: '#F5F0E6', surface: '#FFFBF3', ink: '#222B26', green: '#204438',
@@ -21,6 +22,7 @@ const colors = {
   },
 };
 const Preferences = createContext(null);
+
 
 export function PreferenceProvider({children}) {
   const system = useColorScheme();
@@ -67,6 +69,7 @@ export function PreferenceProvider({children}) {
   }, [preferences, system]);
   return <Preferences.Provider value={value}>{children}</Preferences.Provider>;
 }
+
 
 export function usePreferences() {
   return useContext(Preferences);
