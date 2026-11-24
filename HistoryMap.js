@@ -107,7 +107,7 @@ function PeriodContext({context, year, language, onOpenSource, styles, t}) {
   </View>;
 }
 
-export function HistoryMap({position, setPosition, view, setView, globeYear, onOpenSource, onOpenRepublic}) {
+export function HistoryMap({position, setPosition, view, setView, globeYear, onGlobeYearChange, onOpenSource, onOpenRepublic}) {
   const {colors, language, dark, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const [playing, setPlaying] = useState(false);
@@ -154,7 +154,7 @@ export function HistoryMap({position, setPosition, view, setView, globeYear, onO
       </View>
     </View>
     {view === 'globe' ? <WorldGlobe initialPosition={position} initialYear={globeYear}
-      onOpenSource={onOpenSource} onOpenRepublic={onOpenRepublic}/> : <>
+      onYearChange={onGlobeYearChange} onOpenSource={onOpenSource} onOpenRepublic={onOpenRepublic}/> : <>
     <View style={styles.card}>
       <View style={styles.event}>
         <Text style={styles.year} testID="history-map-year">{year}</Text>

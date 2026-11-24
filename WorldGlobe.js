@@ -54,7 +54,7 @@ function Control({label, onPress, styles, selected, disabled}) {
 const formatYear = (year, language) => year >= 0 ? String(year) :
   mapLanguage(language) === 'tr' ? 'MÖ ' + -year : -year + ' BCE';
 
-export function WorldGlobe({initialPosition, initialYear, onOpenSource, onOpenRepublic}) {
+export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSource, onOpenRepublic}) {
   const {colors, dark, language, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const web = useRef(null);
@@ -116,7 +116,9 @@ export function WorldGlobe({initialPosition, initialYear, onOpenSource, onOpenRe
   const changeDate = target => {
     setSelected(null);
     setQuery('');
-    setIndex(Math.max(0, Math.min(years.length - 1, target)));
+    const next = Math.max(0, Math.min(years.length - 1, target));
+    setIndex(next);
+    onYearChange(years[next]);
   };
 
   useEffect(() => {

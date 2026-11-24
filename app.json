@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Tarih Rotası",
+    "name": "Mapped Ages",
     "slug": "tarih-rotasi",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -9,7 +9,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.tarihrotasi.app",
-      "buildNumber": "2"
+      "buildNumber": "3"
     },
     "icon": "./assets/app-icon.png",
     "owner": "penabeograds-team",

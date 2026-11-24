@@ -20,7 +20,6 @@ const strings = {
   'Göç rotaları': ['Migrations', 'Миграции', 'Migraciones', 'Migrations', 'Migrationen'],
   'Harita': ['Map', 'Карта', 'Mapa', 'Carte', 'Karte'],
   'Geri': ['Back', 'Назад', 'Atrás', 'Retour', 'Zurück'],
-  'Tarih Rotası': ['History Routes', 'Маршруты истории', 'Rutas de la historia', 'Routes de l’histoire', 'Routen der Geschichte'],
   'İç Asya bozkırlarından günümüze.': ['From the Inner Asian steppes to the present.', 'От степей Внутренней Азии до наших дней.', 'De las estepas de Asia interior a la actualidad.', 'Des steppes d’Asie intérieure à nos jours.', 'Von den Steppen Innerasiens bis heute.'],
   'Tarih konularında ara': ['Search historical topics', 'Поиск по темам', 'Buscar temas históricos', 'Rechercher un sujet historique', 'Historische Themen suchen'],
   'Kişi, olay veya dönem ara': ['Search people, events or periods', 'Найти человека, событие или эпоху', 'Busca personas, hechos o épocas', 'Chercher une personne, un fait, une époque', 'Personen, Ereignisse oder Epochen suchen'],

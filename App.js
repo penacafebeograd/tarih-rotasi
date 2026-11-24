@@ -275,7 +275,9 @@ function RulerDetail({ruler, openRuler}) {
 function PeriodCover({period, onPress}) {
   const {styles, t} = useUI();
   return <Action label={period.title} style={[styles.hero, styles.periodCover]} onPress={onPress}>
-    <Image source={periodCovers[period.id]} style={styles.heroImage} resizeMode="cover" accessible={false}/>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image source={periodCovers[period.id]} style={styles.heroImage} resizeMode="cover" accessible={false}/>
+    </View>
     <View style={styles.coverShade}/>
     <View style={styles.coverLine}>
       <View style={styles.coverCopy}>
@@ -312,7 +314,7 @@ function Discover({query, setQuery, openPeriod, openTopic, category, setCategory
   ]).filter(item => [item.title, t(item.title), item.original].some(label => label && normalize(label).includes(term))) : [];
 
   return <>
-    <Heading title="Tarih Rotası" subtitle="Türk tarihinden dünya tarihine"/>
+    <Heading title="Mapped Ages" subtitle="Türk tarihinden dünya tarihine"/>
     <HistoryCategories category={category} setCategory={id => {setCategory(id); setQuery('');}}/>
     <View style={styles.search}>
       <Icon name="search"/>
@@ -331,7 +333,9 @@ function Discover({query, setQuery, openPeriod, openTopic, category, setCategory
     </> : <>
       {category === 'turkic' && <Action style={styles.hero} onPress={() => openPeriod(periods[0])}>
         {/* The illustration is atmospheric, with no historical claims. */}
-        <Image source={require('./assets/steppe.jpg')} style={styles.heroImage} accessible={false}/>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Image source={require('./assets/steppe.jpg')} style={styles.heroImage} resizeMode="cover" accessible={false}/>
+        </View>
         <View style={styles.heroShade}/>
         <Text style={styles.heroTitle}>{t('Göktürklerden önce kimler vardı?')}</Text>
         <Text style={styles.heroLink}>{t('İç Asya’yı keşfet')}  →</Text>
@@ -545,7 +549,7 @@ function Atlas() {
   else if (screen?.kind === 'topic') page = <TopicDetail topic={screen.topic} period={screen.period}
     openTopic={openTopic} openMigrations={() => selectTab('migration')} openDynasty={openDynasty} openWorldMap={openWorldMap}/>;
   else if (tab === 'map') page = <HistoryMap position={mapPosition} setPosition={setMapPosition}
-    view={mapView} setView={setMapView} globeYear={globeYear} onOpenSource={url => openSource(url, t)}
+    view={mapView} setView={setMapView} globeYear={globeYear} onGlobeYearChange={setGlobeYear} onOpenSource={url => openSource(url, t)}
     onOpenRepublic={() => openPeriod(periods.find(period => period.id === 'republic'))}/>;
   else if (tab === 'timeline') page = <Timeline openPeriod={openPeriod} openWorldMap={openWorldMap}
     category={category} setCategory={setCategory}/>;
@@ -621,7 +625,7 @@ const makeStyles = colors => StyleSheet.create({
   clear: {width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'},
   hero: {minHeight: 174, padding: 20, justifyContent: 'flex-end', gap: 9,
     backgroundColor: colors.solid, borderRadius: 18, overflow: 'hidden'},
-  heroImage: {...StyleSheet.absoluteFillObject, width: '100%', height: '100%'},
+  heroImage: {width: '100%', height: '100%'},
   heroShade: {...StyleSheet.absoluteFillObject, backgroundColor: '#14251CA6'},
   heroTitle: {maxWidth: 350, fontFamily: serif, fontSize: 29, fontWeight: '700', color: colors.onSolid},
   heroLink: {fontSize: 14, fontWeight: '700', color: colors.onSolidMuted},

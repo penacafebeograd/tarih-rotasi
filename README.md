@@ -1,6 +1,6 @@
-# Tarih Rotası
+# Mapped Ages
 
-Türkçe iOS ve Android prototipi. Tarih Rotası geçici proje adıdır.
+Türk ve dünya tarihini kapsayan iOS ve Android uygulaması.
 
 ## Çalıştırma
 
