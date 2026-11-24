@@ -20,7 +20,27 @@ workflows:
       - name: Generate the iOS project
         script: npx expo prebuild --platform ios --no-install
       - name: Install CocoaPods dependencies
-        script: cd ios && pod install
+        script: |
+          set -euo pipefail
+          cd ios
+          pod install
+          ruby -r xcodeproj <<'RUBY'
+          # Xcode 27 requires iOS 15 or later, including for resource bundles.
+          minimum = Gem::Version.new('15.0')
+          project = Xcodeproj::Project.open('Pods/Pods.xcodeproj')
+          project.targets.each do |target|
+            target.build_configurations.each do |configuration|
+              settings = configuration.build_settings
+              version = settings['IPHONEOS_DEPLOYMENT_TARGET']
+              next unless version.is_a?(String) && version.match?(/\A\d+(\.\d+)*\z/)
+              next unless Gem::Version.new(version) < minimum
+
+              settings['IPHONEOS_DEPLOYMENT_TARGET'] = minimum.to_s
+              puts "#{target.name} (#{configuration.name}): iOS #{version} -> #{minimum}"
+            end
+          end
+          project.save
+          RUBY
       - name: Apply the Apple signing profile
         script: xcode-project use-profiles
       - name: Build the signed iPhone test package
