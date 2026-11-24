@@ -11,6 +11,10 @@ workflows:
         distribution_type: ad_hoc
         bundle_identifier: com.tarihrotasi.app
     scripts:
+      - name: Report Xcode and iOS SDK versions
+        script: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Install JavaScript dependencies
         script: npm ci
       - name: Generate the iOS project
@@ -36,6 +40,7 @@ workflows:
     name: Mapped Ages - App Store package
     environment:
       <<: *ios_environment
+      xcode: '27.1'
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.tarihrotasi.app
