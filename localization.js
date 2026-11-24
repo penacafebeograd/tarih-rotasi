@@ -64,6 +64,8 @@ const strings = {
   'Tahta çıkış sırasına göre': ['In order of accession', 'В порядке восшествия на престол', 'Por orden de acceso al trono', 'Par ordre d’accession au trône', 'Nach Thronbesteigung'],
   'Eşleşen padişah bulunamadı.': ['No matching sultan found.', 'Султан не найден.', 'No se encontró ningún sultán.', 'Aucun sultan correspondant.', 'Kein passender Sultan gefunden.'],
   'Kaynakça': ['Sources', 'Источники', 'Fuentes', 'Sources', 'Quellen'],
+  'Destek': ['Support', 'Поддержка', 'Soporte', 'Assistance', 'Support'],
+  'Gizlilik Politikası': ['Privacy Policy', 'Политика конфиденциальности', 'Política de privacidad', 'Politique de confidentialité', 'Datenschutzerklärung'],
   'Saray ve yönetim merkezi': ['Palace and seat of government', 'Дворец и центр управления', 'Palacio y sede de gobierno', 'Palais et siège du pouvoir', 'Palast und Regierungssitz'],
   'Saray kaynağını aç': ['Open palace source', 'Источник о дворце', 'Abrir fuente del palacio', 'Ouvrir la source du palais', 'Palastquelle öffnen'],
   'Aile kayıtları': ['Family records', 'Сведения о семье', 'Registros familiares', 'Sources familiales', 'Familienaufzeichnungen'],

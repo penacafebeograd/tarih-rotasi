@@ -64,6 +64,10 @@ function Settings() {
     <Text accessibilityRole="header" style={styles.section}>{t('Dil')}</Text>
     {options(languages, language, setLanguage)}
     {language !== 'tr' && <Text style={styles.meta}>{t('Bazı tarih metinleri ve kaynaklar Türkçe gösterilir.')}</Text>}
+    <View style={styles.list}>
+      <Source url="https://penastudio.cc/mapped-ages/support/" label="Destek"/>
+      <Source url="https://penastudio.cc/mapped-ages/privacy/" label="Gizlilik Politikası"/>
+    </View>
   </>;
 }
 
@@ -462,7 +466,7 @@ function HistoryArticle({article}) {
   const sources = [...new Map([...article.sections.map(section => section[2]), ...article.sources]
     .map(source => [source[1], source])).values()];
   return <>
-    <SourceGroup sources={sources} onOpenSource={url => openSource(url, t)} alwaysSeparate/>
+    <SourceGroup sources={sources} onOpenSource={url => openSource(url, t)} alwaysSeparate preserveLabels/>
     <View style={styles.article}>
       {language !== 'tr' && !article.localized && <Text style={styles.meta}>{t('Bu bölümün metinleri Türkçe.')}</Text>}
       <Text selectable style={styles.body}>{article.introduction}</Text>
@@ -579,8 +583,8 @@ function Atlas() {
           const active = tab === item.id;
           return <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected: active}}
             accessibilityLabel={t(item.label)} onPress={() => selectTab(item.id)}
-            style={({pressed}) => [styles.tab, pressed && styles.pressed]}>
-            <View style={[styles.tabIcon, active && styles.activeIcon]}><Icon name={item.icon}/></View>
+            style={({pressed}) => [styles.tab, active && styles.activeTab, pressed && styles.pressed]}>
+            <View style={styles.tabIcon}><Icon name={item.icon}/></View>
             <Text style={[styles.tabText, active && styles.activeTabText]}>{t(item.label)}</Text>
           </Pressable>;
         })}
@@ -691,11 +695,12 @@ const makeStyles = colors => StyleSheet.create({
   currentRulerText: {flex: 1, color: colors.onSolid, fontSize: 17, fontWeight: '700'},
   source: {alignSelf: 'flex-start', minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 5},
   sourceText: {fontSize: 12, flexShrink: 1, fontWeight: '600', color: colors.green},
-  tabSurface: {backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.line},
-  tabs: {flexDirection: 'row', alignSelf: 'center', width: '100%', maxWidth: 720, paddingHorizontal: 4, paddingVertical: 4},
-  tab: {flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 3, gap: 2},
-  tabIcon: {minWidth: 45, minHeight: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 16},
-  activeIcon: {backgroundColor: colors.light},
+  tabSurface: {backgroundColor: colors.paper, paddingHorizontal: 12, paddingTop: 5, paddingBottom: 5},
+  tabs: {flexDirection: 'row', alignSelf: 'center', width: '100%', maxWidth: 720, padding: 4, gap: 3,
+    borderRadius: 26, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface},
+  tab: {flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 3, gap: 2, borderRadius: 22},
+  tabIcon: {minHeight: 23, alignItems: 'center', justifyContent: 'center'},
+  activeTab: {backgroundColor: colors.light},
   tabText: {textAlign: 'center', fontSize: 12, color: colors.muted},
   activeTabText: {color: colors.green, fontWeight: '700'},
   icon: {width: 22, height: 22, alignItems: 'center', justifyContent: 'center'},

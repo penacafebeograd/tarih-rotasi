@@ -1,6 +1,6 @@
 import {SourceGroup} from './SourceGroup';
 import React, {useEffect, useMemo, useState} from 'react';
-import {Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Image, Platform, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import Slider from '@react-native-community/slider';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
@@ -103,7 +103,7 @@ function PeriodContext({context, year, language, onOpenSource, styles, t}) {
         {expanded && <Text selectable style={styles.contextBody}>{sections[index]}</Text>}
       </View>;
     })}
-    <SourceGroup sources={context.sources} onOpenSource={onOpenSource}/>
+    <SourceGroup sources={context.sources} onOpenSource={onOpenSource} alwaysSeparate/>
   </View>;
 }
 
@@ -142,19 +142,21 @@ export function HistoryMap({position, setPosition, view, setView, globeYear, onG
     camera.value = constrainCamera(scale, current.x * ratio, current.y * ratio, size.value);
   };
 
+  const mapModes = <View style={styles.switcher} accessibilityRole="tablist">
+    {[['region', 'Bölge'], ['world', 'Dünya'], ['globe', 'Küre']].map(([id, label]) => (
+      <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected: view === id}}
+        onPress={() => {setPlaying(false); setView(id);}} style={styles.switchButton}>
+        <Text style={[styles.switchText, view === id && styles.active]}>{t(label)}</Text>
+      </Pressable>
+    ))}
+  </View>;
+
   return <View style={styles.shell}>
-    <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.heading}>{t('Tarih haritası')}</Text>
-      <View style={styles.switcher} accessibilityRole="tablist">
-        {[['region', 'Bölge'], ['world', 'Dünya'], ['globe', 'Küre']].map(([id, label]) =>
-          <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected: view === id}}
-            onPress={() => {setPlaying(false); setView(id);}} style={[styles.switchButton, id === view && styles.active]}>
-            <Text style={styles.switchText}>{t(label)}</Text>
-          </Pressable>)}
-      </View>
-    </View>
+    <Text accessibilityRole="header" style={styles.heading}>{t('Tarih haritası')}</Text>
     {view === 'globe' ? <WorldGlobe initialPosition={position} initialYear={globeYear}
-      onYearChange={onGlobeYearChange} onOpenSource={onOpenSource} onOpenRepublic={onOpenRepublic}/> : <>
+      mapModes={mapModes} onYearChange={onGlobeYearChange}
+      onOpenSource={onOpenSource} onOpenRepublic={onOpenRepublic}/> : <>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false}>{mapModes}</ScrollView>
     <View style={styles.card}>
       <View style={styles.event}>
         <Text style={styles.year} testID="history-map-year">{year}</Text>
@@ -219,19 +221,19 @@ export function HistoryMap({position, setPosition, view, setView, globeYear, onG
     <SourceGroup sources={[
       [t('Tarih kaynağını aç'), frame.source],
       [t('Harita tabanı') + ' · Natural Earth', basemapSource],
-    ]} onOpenSource={onOpenSource}/>
+    ]} onOpenSource={onOpenSource} alwaysSeparate/>
     </>}
   </View>;
 }
 
 const makeStyles = (colors, dark) => StyleSheet.create({
-  shell: {gap: 14},
-  header: {gap: 9, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center'},
+  shell: {gap: 8},
   heading: {fontSize: 28, color: colors.ink, fontWeight: '700', fontFamily: Platform.select({ios: 'Georgia', android: 'serif'})},
-  switcher: {flexDirection: 'row', gap: 2, padding: 2, alignSelf: 'flex-start', backgroundColor: colors.light, borderRadius: 24},
-  switchButton: {minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: 'transparent'},
+  switcher: {flexDirection: 'row', gap: 2, alignSelf: 'center', borderRadius: 18},
+  switchButton: {minHeight: 44, justifyContent: 'center'},
   active: {backgroundColor: colors.surface, borderColor: colors.line},
-  switchText: {fontSize: 14, fontWeight: '700', color: colors.green},
+  switchText: {fontSize: 12, fontWeight: '700', color: colors.green, paddingHorizontal: 8, paddingVertical: 5,
+    borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.light},
   card: {backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 18, overflow: 'hidden'},
   event: {paddingHorizontal: 16, paddingVertical: 13, gap: 3},
   year: {fontSize: 17, fontWeight: '700', color: colors.copper, fontVariant: ['tabular-nums']},

@@ -42,19 +42,22 @@ const greeceSource = ['National Historical Museum · Foundation of the Modern Gr
   'https://nhmuseum.gr/en/permanent-exhibition/item/17187-foundation-of-the-modern-greek-state-room-10'];
 const normalize = value => value.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 
-function Control({label, onPress, styles, selected, disabled}) {
-  return <Pressable accessibilityRole="button" accessibilityState={{selected, disabled}}
+function Control({label, symbol, compact, onPress, styles, selected, disabled}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}}
     disabled={disabled} onPress={onPress} style={({pressed}) => [
-      styles.control, selected && styles.active, (pressed || disabled) && styles.dimmed,
+      compact || symbol ? styles.compactTarget : styles.control,
+      symbol && styles.iconTarget,
+      !compact && !symbol && selected && styles.active, (pressed || disabled) && styles.dimmed,
     ]}>
-    <Text style={[styles.controlText, selected && styles.activeText]}>{label}</Text>
+    <Text accessible={false} style={[styles.controlText, compact && styles.chip, symbol && styles.icon,
+      compact && selected && styles.active, selected && styles.activeText]}>{symbol || label}</Text>
   </Pressable>;
 }
 
 const formatYear = (year, language) => year >= 0 ? String(year) :
   mapLanguage(language) === 'tr' ? 'MÖ ' + -year : -year + ' BCE';
 
-export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSource, onOpenRepublic}) {
+export function WorldGlobe({initialPosition, initialYear, mapModes, onYearChange, onOpenSource, onOpenRepublic}) {
   const {colors, dark, language, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const web = useRef(null);
@@ -174,15 +177,16 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
   };
 
   return <View style={styles.shell}>
-    <View style={styles.row}>
-      <Control label={mapTerm(language, 'Sınırlar')} selected={borders} onPress={() => setBorders(!borders)} styles={styles}/>
-      <Control label={mapTerm(language, 'Yerler ve rotalar')} selected={markers} onPress={() => setMarkers(!markers)} styles={styles}/>
-      {!!preStateSites[year] && <Control label={mapTerm(language, 'Arkeolojik bulgular')} selected={archaeology}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+      {mapModes}
+      <Control compact label={mapTerm(language, 'Sınırlar')} selected={borders} onPress={() => setBorders(!borders)} styles={styles}/>
+      <Control compact label={mapTerm(language, 'Yerler ve rotalar')} selected={markers} onPress={() => setMarkers(!markers)} styles={styles}/>
+      {!!preStateSites[year] && <Control compact label={mapTerm(language, 'Arkeolojik bulgular')} selected={archaeology}
         onPress={() => setArchaeology(!archaeology)} styles={styles}/>}
-      <Control label={mapTerm(language, 'İnsanlık tarihinin başına git')} onPress={() => jump(years[0])} styles={styles}/>
-      <Control label="1000" onPress={() => jump(1000)} styles={styles}/>
-      <Control label="1850" onPress={() => jump(1850)} styles={styles}/>
-    </View>
+      <Control compact label={mapTerm(language, 'İnsanlık tarihinin başına git')} onPress={() => jump(years[0])} styles={styles}/>
+      <Control compact label="1000" onPress={() => jump(1000)} styles={styles}/>
+      <Control compact label="1850" onPress={() => jump(1850)} styles={styles}/>
+    </ScrollView>
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       <Text style={styles.caption}>{title === displayYear ? '' : displayYear + ' · '}{mapTerm(language, 'Seçili tarih kesiti')}</Text>
@@ -201,17 +205,17 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
         onSlidingStart={() => setPlaying(false)} onValueChange={value => changeDate(Math.round(value))}
         minimumTrackTintColor={colors.green} maximumTrackTintColor={colors.line} thumbTintColor={colors.green}
         style={styles.slider}/>
-      <View style={styles.controls}>
-        <Control label={t('Önceki tarih')} disabled={index === 0} onPress={() => {setPlaying(false); changeDate(index - 1);}} styles={styles}/>
-        <Control label={t(playing ? 'Oynatmayı duraklat' : 'Zaman çizelgesini oynat')} onPress={() => {
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.controls}>
+        <Control symbol="‹" label={t('Önceki tarih')} disabled={index === 0} onPress={() => {setPlaying(false); changeDate(index - 1);}} styles={styles}/>
+        <Control symbol={playing ? 'Ⅱ' : '▶'} label={t(playing ? 'Oynatmayı duraklat' : 'Zaman çizelgesini oynat')} onPress={() => {
           if (!playing && index === years.length - 1) changeDate(0);
           setPlaying(!playing);
         }} styles={styles}/>
-        <Control label={t('Sonraki tarih')} disabled={index === years.length - 1} onPress={() => {setPlaying(false); changeDate(index + 1);}} styles={styles}/>
-        <Control label={t('Yakınlaştır')} onPress={() => send('window.zoomGlobe(1.4)')} styles={styles}/>
-        <Control label={t('Uzaklaştır')} onPress={() => send('window.zoomGlobe(1/1.4)')} styles={styles}/>
-        <Control label={t('Haritayı sıfırla')} onPress={() => send('window.focusGlobe(22,42,1)')} styles={styles}/>
-      </View>
+        <Control symbol="›" label={t('Sonraki tarih')} disabled={index === years.length - 1} onPress={() => {setPlaying(false); changeDate(index + 1);}} styles={styles}/>
+        <Control symbol="−" label={t('Uzaklaştır')} onPress={() => send('window.zoomGlobe(1/1.4)')} styles={styles}/>
+        <Control symbol="+" label={t('Yakınlaştır')} onPress={() => send('window.zoomGlobe(1.4)')} styles={styles}/>
+        <Control symbol="⌖" label={t('Haritayı sıfırla')} onPress={() => send('window.focusGlobe(22,42,1)')} styles={styles}/>
+      </ScrollView>
     </View>
     <TextInput value={query} onChangeText={setQuery} placeholder={t('Kürede yer veya bölge ara')}
       accessibilityLabel={t('Kürede yer veya bölge ara')} placeholderTextColor={colors.muted} autoCorrect={false} style={styles.search}/>
@@ -223,7 +227,7 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
     {markers && route && <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>{mapLanguage(language) === 'tr' ? route.title : route.titleEn}</Text>
       <Text style={styles.caption}>{mapTerm(language, 'Çizgiler hareketin yaklaşık yönünü gösterir.')}</Text>
-      <SourceGroup sources={route.sources} onOpenSource={onOpenSource}/>
+      <SourceGroup alwaysSeparate sources={route.sources} onOpenSource={onOpenSource}/>
     </View>}
     {!!places.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.placeRow}>
       {places.map((place, i) => <Control key={place.name} label={place.name} selected={feature === place}
@@ -233,7 +237,7 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
       <Text accessibilityRole="header" style={styles.title}>{feature.name}</Text>
       {!!feature.from && <Text style={styles.caption}>{mapTerm(language, 'Geometrinin veri aralığı')} · {feature.from}–{feature.to}</Text>}
       {feature.text && <Text style={styles.body}>{feature.text}</Text>}
-      <SourceGroup sources={links} onOpenSource={onOpenSource}/>
+      <SourceGroup alwaysSeparate sources={links} onOpenSource={onOpenSource}/>
     </View>}
     {context && <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>{t('Dönemi daha yakından keşfet')}</Text>
@@ -242,7 +246,7 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
         <Text accessibilityRole="header" style={styles.section}>{t(heading)}</Text>
         <Text style={styles.body} selectable>{(englishContext || context.sections)[i]}</Text>
       </View>)}
-      <SourceGroup sources={context.sources} onOpenSource={onOpenSource}/>
+      <SourceGroup alwaysSeparate sources={context.sources} onOpenSource={onOpenSource}/>
       {year === 1923 && <Control label={t('Millî Mücadele ve Cumhuriyet')} onPress={onOpenRepublic} styles={styles}/>}
     </View>}
     <View style={styles.credit}>
@@ -251,7 +255,7 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
         ['Cliopatria v0.2.1 · Seshat', sourceUrl],
         ['CC BY 4.0', licenceUrl],
         ['Natural Earth · Shaded Relief', naturalEarth],
-      ]} onOpenSource={onOpenSource}/>
+      ]} onOpenSource={onOpenSource} alwaysSeparate/>
     </View>
   </View>;
 }
@@ -259,7 +263,14 @@ export function WorldGlobe({initialPosition, initialYear, onYearChange, onOpenSo
 
 
 const makeStyles = (colors, dark) => StyleSheet.create({
-  shell: {gap:12},
+  shell: {gap:8},
+  filterRow: {flexDirection:'row', alignItems:'center', gap:5},
+  compactTarget: {minHeight:44, justifyContent:'center', alignItems:'center'},
+  iconTarget: {minWidth:44},
+  chip: {fontSize:12, backgroundColor:colors.light, borderRadius:12, overflow:'hidden',
+    paddingHorizontal:8, paddingVertical:5},
+  icon: {fontSize:18, minWidth:30, textAlign:'center', backgroundColor:colors.light, borderRadius:11,
+    overflow:'hidden', paddingVertical:3},
   row: {flexDirection:'row', flexWrap:'wrap', gap:6, alignItems:'center'},
   control: {minHeight:44, justifyContent:'center', backgroundColor:colors.light, borderRadius:8, paddingHorizontal:10, paddingVertical:6},
   controlText: {fontSize:13, fontWeight:'700', color:colors.green},
@@ -274,7 +285,7 @@ const makeStyles = (colors, dark) => StyleSheet.create({
   web:{backgroundColor:'transparent', flex:1},
   loading:{position:'absolute', top:16, left:12, color:colors.ink},
   slider:{width:'100%', height:42},
-  controls:{flexDirection:'row', flexWrap:'wrap', gap:5},
+  controls:{flexGrow:1, flexDirection:'row', justifyContent:'space-around'},
   search:{borderColor:colors.line, borderWidth:1, borderRadius:9, backgroundColor:colors.surface,
     color:colors.ink, minHeight:46, paddingHorizontal:12},
   placeRow:{gap:6},

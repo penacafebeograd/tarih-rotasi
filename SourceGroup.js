@@ -4,14 +4,14 @@ import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {localizeSource} from './article-localization';
 import {usePreferences} from './preferences';
 
-export function SourceGroup({sources, onOpenSource, alwaysSeparate = false}) {
+export function SourceGroup({sources, onOpenSource, alwaysSeparate = false, preserveLabels = false}) {
   const {colors, language, t} = usePreferences();
   const {top} = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const separate = alwaysSeparate || sources.length >= 4;
   const renderLinks = numbered => sources.map((source, index) => {
-    const [label, url] = alwaysSeparate ? source : localizeSource(source, language);
+    const [label, url] = preserveLabels ? source : localizeSource(source, language);
     return <Pressable key={url} accessibilityRole="link" onPress={() => onOpenSource(url)}
       style={[styles.target, numbered && {borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line}]}>
       <Text style={[styles.link, {color: colors.green}]}>{numbered ? (index + 1) + '. ' : ''}{label} ↗</Text>
