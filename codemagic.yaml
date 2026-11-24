@@ -19,6 +19,50 @@ workflows:
         script: npm ci
       - name: Generate the iOS project
         script: npx expo prebuild --platform ios --no-install
+      - name: Adopt the UIKit scene lifecycle
+        script: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          app_delegate, = Path('ios').glob('*/AppDelegate.swift')
+          source = app_delegate.read_text()
+          start = source.index('#if os(iOS) || os(tvOS)\n    window = UIWindow')
+          end = source.index('#endif', start) + len('#endif')
+          source = source[:start] + source[end:]
+          app_delegate.write_text(source + '''
+          @objc(MappedAgesSceneDelegate)
+          final class MappedAgesSceneDelegate: UIResponder, UIWindowSceneDelegate {
+            var window: UIWindow?
+
+            func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+                       options connectionOptions: UIScene.ConnectionOptions) {
+              guard let windowScene = scene as? UIWindowScene,
+                    let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+                    let factory = appDelegate.reactNativeFactory else { return }
+
+              let rootWindow = UIWindow(windowScene: windowScene)
+              window = rootWindow
+              appDelegate.window = rootWindow
+              factory.startReactNative(withModuleName: "main", in: rootWindow, launchOptions: nil)
+            }
+          }
+          ''')
+
+          info_path = app_delegate.with_name('Info.plist')
+          info = plistlib.loads(info_path.read_bytes())
+          info['CFBundleVersion'] = '5'
+          info['UIApplicationSceneManifest'] = {
+              'UIApplicationSupportsMultipleScenes': False,
+              'UISceneConfigurations': {
+                  'UIWindowSceneSessionRoleApplication': [{
+                      'UISceneConfigurationName': 'Default Configuration',
+                      'UISceneDelegateClassName': 'MappedAgesSceneDelegate',
+                  }],
+              },
+          }
+          info_path.write_bytes(plistlib.dumps(info, sort_keys=False))
+          PY
       - name: Install CocoaPods dependencies
         script: |
           set -euo pipefail
@@ -34,6 +78,7 @@ workflows:
               version = settings['IPHONEOS_DEPLOYMENT_TARGET']
               next unless version.is_a?(String) && version.match?(/\A\d+(\.\d+)*\z/)
               next unless Gem::Version.new(version) < minimum
+
 
               settings['IPHONEOS_DEPLOYMENT_TARGET'] = minimum.to_s
               puts "#{target.name} (#{configuration.name}): iOS #{version} -> #{minimum}"
