@@ -1,10 +1,11 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import {useColorScheme} from 'react-native';
+import {Platform, useColorScheme} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {languages, translate} from './localization';
 
 
-const storedKey = '@tarih-rotasi/preferences-v1';
+const legacyKey = '@tarih-rotasi/preferences-v1';
+const storedKey = Platform.OS === 'ios' ? '@tarih-rotasi/preferences-v2' : legacyKey;
 const choices = ['system', 'light', 'dark'];
 const defaults = {language: 'en', appearance: 'system'};
 const colors = {
@@ -33,7 +34,12 @@ export function PreferenceProvider({children}) {
     let active = true;
     async function restore() {
       try {
-        const saved = JSON.parse(await AsyncStorage.getItem(storedKey));
+        let saved = JSON.parse(await AsyncStorage.getItem(storedKey));
+        if (!saved && storedKey !== legacyKey) {
+          // Older builds stored Turkish even when the user had never picked a language.
+          const legacy = JSON.parse(await AsyncStorage.getItem(legacyKey));
+          if (legacy) saved = {appearance: legacy.appearance};
+        }
         if (!active || edited.current || !saved) return;
         const {language, appearance} = saved;
         setPreferences({
