@@ -3,12 +3,14 @@ import {
   Alert, BackHandler, Image, Linking, Modal, Platform, Pressable, ScrollView,
   StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useSharedValue} from 'react-native-reanimated';
 import {migrations, periods} from './content';
 import {ancestorsOf, childrenOf, historySource, orhanSource, rulerById, sultans, treeSource} from './dynasty';
 import {FamilyTree} from './FamilyTree';
+import {DynastyChat} from './DynastyChat';
+import {successionGuide, successionSources} from './dynasty-succession';
 import {MigrationGlobe} from './MigrationGlobe';
 import migrationFrames from './map-history.json';
 import {councilFor} from './ruler-context';
@@ -163,22 +165,34 @@ function RulerCard({ruler, onOpen, relation}) {
 }
 
 function Dynasty({camera}) {
-  const {styles, colors, t} = useUI();
+  const insets = useSafeAreaInsets();
+  // The transparent iOS modal can report zero native insets during presentation.
+  const iosModalPadding = Platform.OS === 'ios' ? {
+    paddingTop: insets.top + 14,
+    paddingBottom: insets.bottom + 14,
+    paddingLeft: insets.left + 14,
+    paddingRight: insets.right + 14,
+  } : null;
+  const {styles, colors, language, t} = useUI();
   const [ruler, openRuler] = useState(null);
   const closeRuler = () => openRuler(null);
   const [name, setName] = useState('');
   const [mode, setMode] = useState('tree');
   const term = normalize(name.trim());
   const inTree = mode === 'tree';
+  const guideLanguage = language === 'tr' ? 'tr' : 'en';
   const entries = sultans.filter(ruler => normalize(ruler.name).includes(term));
+  if (mode === 'ask') return <DynastyChat language={guideLanguage} colors={colors}
+    onBack={() => setMode('succession')} onOpenSource={url => openSource(url, t)}/>;
   return <View style={styles.scroller}>
     <View style={styles.dynastyHeader}>
-      <Heading title="Osmanlı hanedanı" subtitle="36 padişah · baba–oğul bağları"/>
+      <Text accessibilityRole="header" style={styles.dynastyTitle}>{t('Osmanlı hanedanı')}</Text>
       <View style={styles.dynastySwitch} accessibilityRole="tablist">
-        {[['tree', 'Soy ağacı'], ['reign', 'Padişah bul']].map(([id, label]) =>
+        {[['tree', t('Soy ağacı')], ['reign', t('Padişah bul')],
+          ['succession', guideLanguage === 'tr' ? 'Veraset' : 'Succession']].map(([id, label]) =>
           <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected: mode === id}}
             onPress={() => setMode(id)} style={[styles.dynastyMode, mode === id && styles.dynastyModeActive]}>
-            <Text style={styles.rowTitle}>{t(label)}</Text>
+            <Text style={[styles.rowTitle, {textAlign: 'center'}]}>{label}</Text>
           </Pressable>)}
       </View>
       <SourceGroup sources={[
@@ -187,9 +201,21 @@ function Dynasty({camera}) {
         ['Louvre · Tarihî hanedan ağacı', treeSource],
         ['Çağatay Uluçay · Aile kayıtları', familySource],
       ]} onOpenSource={url => openSource(url, t)}/>
-      {inTree && <Text style={styles.meta}>{t('Ağacı sürükle veya yakınlaştır. Bilgi kartı için padişaha dokun.')}</Text>}
     </View>
-    {inTree ? <FamilyTree camera={camera} onOpenRuler={openRuler}/> :
+    {inTree && <FamilyTree camera={camera} onOpenRuler={openRuler}/>}
+    {mode === 'succession' &&
+      <ScrollView contentContainerStyle={styles.content} style={styles.scroller}>
+        <Row title={guideLanguage === 'tr' ? 'Hanedana Sor' : 'Ask the Dynasty'} onPress={() => setMode('ask')}/>
+        {successionGuide.map(section => {
+          const [title, body] = section[guideLanguage];
+          return <View key={section.en[0]}>
+            <Text accessibilityRole="header" style={styles.rowTitle}>{title}</Text>
+            <Text style={styles.body}>{body}</Text>
+          </View>;
+        })}
+        <SourceGroup sources={successionSources} preserveLabels onOpenSource={url => openSource(url, t)}/>
+      </ScrollView>}
+    {mode === 'reign' &&
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} style={styles.scroller}>
     <View style={styles.search}>
       <Icon name="search"/>
@@ -203,10 +229,11 @@ function Dynasty({camera}) {
     {!entries.length && <Text style={styles.body}>{t('Eşleşen padişah bulunamadı.')}</Text>}
     </ScrollView>}
     <Modal visible={!!ruler} transparent animationType="fade" onRequestClose={closeRuler}>
-      <SafeAreaView style={styles.rulerOverlay}>
+      <SafeAreaView edges={iosModalPadding ? [] : undefined}
+        style={[styles.rulerOverlay, iosModalPadding]}>
         {ruler && <View style={styles.rulerSheet} accessibilityViewIsModal>
           <View style={styles.rulerSheetHeader}>
-            <Text style={styles.rowTitle}>{ruler.name}</Text>
+            <Text style={[styles.rowTitle, {flexShrink: 1}]}>{ruler.name}</Text>
             <Pressable style={styles.rulerClose} accessibilityRole="button"
               accessibilityLabel={t('Kapat')} onPress={closeRuler}>
               <Text style={styles.chevron}>×</Text>
@@ -731,6 +758,7 @@ const makeStyles = colors => StyleSheet.create({
     paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line},
   rulerClose: {minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'},
   dynastyHeader: {paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 9},
+  dynastyTitle: {fontFamily: serif, fontSize: 23, fontWeight: '700', color: colors.ink},
   familyToggle: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44},
   dynastySwitch: {flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12, backgroundColor: colors.light},
   dynastyMode: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 6, minHeight: 44, borderRadius: 8},

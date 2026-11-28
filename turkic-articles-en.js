@@ -1,4 +1,7 @@
+import {earlyTurkicEnglish} from './early-turkic-articles';
+
 export const turkicEnglish = {
+  ...earlyTurkicEnglish,
   'Bozkırda bir göç günü': [
     'A day on the steppe','Inner Asia · Across periods',
     'Seasonal movement helped herding households secure water and pasture. Timing, distance and destination depended on the landscape, livestock and relations with neighbors.',

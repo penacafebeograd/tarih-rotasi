@@ -6,10 +6,12 @@ export const periods = [
     ['Beringia','Antik DNA çalışmaları, Amerika’nın ilk halklarının atalarının Kuzeydoğu Asya ile bağlantısını destekliyor.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4733658/'],
     ['Navajoca, Ketçe ve Yakutça','Na-Dené ve Yenisey dilleri arasında akrabalık öneriliyor. Navajoca Na-Dené ailesinde, Ketçe Yenisey ailesinde, Yakutça Türk dilleri ailesinde yer alır.', 'https://academic.oup.com/edited-volume/61882/chapter-abstract/547738014']]},
   {id:'early', title:'Erken Türk Tarihi', date:'6. yüzyıldan itibaren', topics:[
+    ['İslamiyet öncesi Türklerde yaşam','İç Asya’da gündelik hayat, inanç, töre ve hanedan kadınları.','https://altaica.ru/monuments/e_runic_orkhon.html'],
     ['Göktürkler ve Orhun Yazıtları','Göktürk Kağanlığı, Türk adını taşıdığı bilinen ilk devlettir. Orhun Yazıtları, Göktürklerin kendi dillerinde bıraktığı tarihî kaynaklardandır.', tdv+'gokturkler'],
     ['Uygurlar','Uygur Kağanlığı’nın dağılmasından sonra bazı topluluklar Turfan ve Gansu yönüne yerleşti.', tdv+'uygurlar'],
     ['Yakutlar (Sahalar)','Sibirya’da konuşulan Sahaca, Türk dilleri ailesindedir.', 'https://academic.oup.com/book/41762/chapter-abstract/354239759']]},
   {id:'anatolia', title:'Türk-İslam Devletleri ve Anadolu', date:'10. yüzyıldan itibaren', topics:[
+    ['Türk topluluklarının İslamlaşması','Karahanlılar üzerinden inanç, kurumlar, aile ve gündelik hayattaki değişim.','https://www.cambridge.org/core/books/islam-and-asia/islam-across-the-oxus-seventh-to-seventeenth-centuries/A8C0B8A95E9A6049D6EC0B098784A287'],
     ['Oğuz göçleri','Oğuz toplulukları 11. yüzyılda İran ve Anadolu’ya doğru yayıldı.',tdv+'oguzlar'],
     ['Selçuklular ve Anadolu','Selçuklu tarihini devlet kuruluşları, göçler ve şehir yaşamı üzerinden keşfet.',tdv+'selcuklular']]},
   {id:'ottoman', title:'Osmanlı’ya Genel Bakış', date:'Kuruluştan 1922’ye', topics:[

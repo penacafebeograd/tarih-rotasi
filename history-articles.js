@@ -1,3 +1,5 @@
+import {earlyTurkicArticles} from './early-turkic-articles';
+
 const tdv = (name, page) => ['TDV · ' + name, 'https://islamansiklopedisi.org.tr/' + page];
 const orkhon = ['UNESCO · Orhun Vadisi Kültürel Peyzajı', 'https://whc.unesco.org/en/list/1081'];
 const silk = ['UNESCO · Chang’an–Tanrı Dağları ticaret koridoru', 'https://whc.unesco.org/en/list/1442'];
@@ -12,6 +14,7 @@ const anatolia = ['Metropolitan Museum of Art · Anadolu Selçuklu sanatı', 'ht
 const ottoman = tdv('Osmanlılar', 'osmanlilar');
 
 export const historyArticles = {
+  ...earlyTurkicArticles,
   'Bozkırda bir göç günü': {
     years: 'İç Asya · Çeşitli dönemler',
     introduction: 'Mevsimlik hareket, sürüler için su ve otlak bulmanın bir yoluydu. Bozkırda bir hanenin nereye, ne zaman ve ne kadar uzağa gideceği çevreye, hayvanlarına ve komşularıyla ilişkilerine bağlıydı.',

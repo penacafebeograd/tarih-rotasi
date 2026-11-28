@@ -1,0 +1,7 @@
+name = "mapped-ages-dynasty-chat"
+main = "dynasty-chat-worker.mjs"
+compatibility_date = "2026-11-28"
+workers_dev = true
+
+[ai]
+binding = "AI"
