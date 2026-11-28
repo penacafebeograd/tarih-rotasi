@@ -1,6 +1,28 @@
 export const familySource = 'https://kutuphane.ttk.gov.tr/details?id=513131&materialType=KT';
 export const familyIndex = 'https://www.simurgkitabevi.com/padisahlarin-kadinlari-ve-kizlari-1';
 
+const divanSource = 'https://islamansiklopedisi.org.tr/divan-i-humayun';
+const porteSource = 'https://islamansiklopedisi.org.tr/babiali';
+
+export function councilFor(id) {
+  if (id < 7) return [
+    'Kuruluş ve erken genişleme döneminde merkezî yönetim ve divan teşkilâtı adım adım şekillendi.',
+    divanSource,
+  ];
+  if (id < 20) return [
+    'Dîvân-ı Hümâyun, sadrazam başkanlığında siyaset, maliye, atamalar ve yargıyla ilgili konuları görüşürdü.',
+    divanSource,
+  ];
+  if (id < 30) return [
+    'Dîvân-ı Hümâyun’un karar alma ağırlığı zamanla azaldı. Devlet işleri giderek sadrazamın dairesinde yürütüldü.',
+    porteSource,
+  ];
+  return [
+    'Bâbıâli, sadrazamlık ve nezâretlerin çalıştığı hükümet merkeziydi. Saray ile hükümet arasındaki yetki dengesi dönemden döneme değişti.',
+    porteSource,
+  ];
+}
+
 const saray = 'https://islamansiklopedisi.org.tr/saray';
 const edirne = 'https://islamansiklopedisi.org.tr/saray-i-cedid';
 const topkapi = 'https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi?culture=en';

@@ -8,6 +8,7 @@ export const languages = [
 
 // Columns follow en, ru, es, fr, de. Proper names can keep their Turkish form.
 const strings = {
+  'Küreyi döndür, yakınlaştır veya duraklara dokun.': ['Rotate or zoom the globe, or tap a stop.', 'Вращайте и масштабируйте глобус или нажмите на точку маршрута.', 'Gira o amplía el globo, o toca una parada.', 'Faites pivoter ou agrandissez le globe, ou touchez une étape.', 'Drehe oder vergrößere den Globus oder tippe auf eine Station.'],
   'Ayarlar': ['Settings', 'Настройки', 'Ajustes', 'Paramètres', 'Einstellungen'],
   'Görünüm': ['Appearance', 'Оформление', 'Apariencia', 'Apparence', 'Darstellung'],
   'Sistem': ['System', 'Системная', 'Sistema', 'Système', 'System'],
@@ -60,7 +61,15 @@ const strings = {
   'Soy ağacı': ['Family tree', 'Древо', 'Árbol familiar', 'Arbre généalogique', 'Stammbaum'],
   'Padişah bul': ['Find a sultan', 'Найти султана', 'Buscar un sultán', 'Trouver un sultan', 'Sultan finden'],
   'Padişah ara': ['Search sultans', 'Поиск султанов', 'Buscar sultanes', 'Rechercher un sultan', 'Sultane suchen'],
-  'Sürükle veya iki parmakla yakınlaştır. Portre kaynak açar, isim bilgi kartını.': ['Drag or pinch to zoom. Tap a portrait for its source or a name for details.', 'Перетаскивайте и масштабируйте двумя пальцами. Портрет открывает источник, имя — карточку.', 'Arrastra o amplía con dos dedos. Toca un retrato para ver la fuente o un nombre para ver su ficha.', 'Glissez ou zoomez à deux doigts. Touchez un portrait pour sa source ou un nom pour sa fiche.', 'Ziehen oder mit zwei Fingern zoomen. Porträt öffnet die Quelle, Name die Infokarte.'],
+  'Ağacı sürükle veya yakınlaştır. Bilgi kartı için padişaha dokun.': ['Drag or zoom the tree. Tap a sultan for details.', 'Перемещайте или масштабируйте дерево. Нажмите на султана, чтобы открыть карточку.', 'Arrastra o amplía el árbol. Toca un sultán para ver su ficha.', 'Déplacez ou agrandissez l’arbre. Touchez un sultan pour ouvrir sa fiche.', 'Verschiebe oder vergrößere den Stammbaum. Tippe auf einen Sultan für Details.'],
+  'Kapat': ['Close', 'Закрыть', 'Cerrar', 'Fermer', 'Schließen'],
+  'Saltanatın dönüm noktaları': ['Turning points of the reign', 'Ключевые события правления', 'Hitos del reinado', 'Temps forts du règne', 'Wendepunkte der Herrschaft'],
+  'Divan ve hükümet': ['Council and government', 'Совет и правительство', 'Consejo y gobierno', 'Conseil et gouvernement', 'Rat und Regierung'],
+  'Yönetim kaynağını aç': ['Open source on government', 'Открыть источник об управлении', 'Abrir fuente sobre el gobierno', 'Ouvrir la source sur le gouvernement', 'Quelle zur Regierung öffnen'],
+  'Kuruluş ve erken genişleme döneminde merkezî yönetim ve divan teşkilâtı adım adım şekillendi.': ['The central administration and its council gradually took shape during the founding and early expansion of the state.'],
+  'Dîvân-ı Hümâyun, sadrazam başkanlığında siyaset, maliye, atamalar ve yargıyla ilgili konuları görüşürdü.': ['The Imperial Council, chaired by the grand vizier, dealt with politics, finance, appointments and judicial matters.'],
+  'Dîvân-ı Hümâyun’un karar alma ağırlığı zamanla azaldı. Devlet işleri giderek sadrazamın dairesinde yürütüldü.': ['The Imperial Council gradually lost influence. More government business was conducted through the grand vizier’s office.'],
+  'Bâbıâli, sadrazamlık ve nezâretlerin çalıştığı hükümet merkeziydi. Saray ile hükümet arasındaki yetki dengesi dönemden döneme değişti.': ['The Sublime Porte housed the grand vizier’s office and the ministries. The balance of power between the palace and the government shifted over time.'],
   'Tahta çıkış sırasına göre': ['In order of accession', 'В порядке восшествия на престол', 'Por orden de acceso al trono', 'Par ordre d’accession au trône', 'Nach Thronbesteigung'],
   'Eşleşen padişah bulunamadı.': ['No matching sultan found.', 'Султан не найден.', 'No se encontró ningún sultán.', 'Aucun sultan correspondant.', 'Kein passender Sultan gefunden.'],
   'Kaynakça': ['Sources', 'Источники', 'Fuentes', 'Sources', 'Quellen'],

@@ -150,6 +150,23 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
       context.setLineDash([4, 3]);
       drawGeometry({type:'MultiLineString', coordinates: frame.routes}, null, dark ? '#ecc8ec' : '#79446d', 2);
       context.setLineDash([]);
+      if (frame.routeArrows) frame.routes.forEach(line => {
+        const end = line.at(-1);
+        const previous = line.at(-2);
+        if (!pointVisible(end) || !pointVisible(previous)) return;
+        const [x, y] = projection(end);
+        const [px, py] = projection(previous);
+        const angle = Math.atan2(y - py, x - px);
+        const tipX = x - Math.cos(angle) * 8;
+        const tipY = y - Math.sin(angle) * 8;
+        context.beginPath();
+        context.moveTo(tipX - Math.cos(angle - .52) * 8, tipY - Math.sin(angle - .52) * 8);
+        context.lineTo(tipX, tipY);
+        context.lineTo(tipX - Math.cos(angle + .52) * 8, tipY - Math.sin(angle + .52) * 8);
+        context.strokeStyle = dark ? '#ecc8ec' : '#79446d';
+        context.lineWidth = 2;
+        context.stroke();
+      });
     }
     frame.places.forEach((place, index) => {
       if (place.visible === false || !pointVisible(place.coordinates)) return;

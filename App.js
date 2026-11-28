@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
-  Alert, BackHandler, Image, Linking, Platform, Pressable, ScrollView,
+  Alert, BackHandler, Image, Linking, Modal, Platform, Pressable, ScrollView,
   StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
@@ -9,6 +9,9 @@ import {useSharedValue} from 'react-native-reanimated';
 import {migrations, periods} from './content';
 import {ancestorsOf, childrenOf, historySource, orhanSource, rulerById, sultans, treeSource} from './dynasty';
 import {FamilyTree} from './FamilyTree';
+import {MigrationGlobe} from './MigrationGlobe';
+import migrationFrames from './map-history.json';
+import {councilFor} from './ruler-context';
 import {SourceGroup} from './SourceGroup';
 import {HistoryMap} from './HistoryMap';
 import {republicArticles} from './republic-articles';
@@ -159,8 +162,10 @@ function RulerCard({ruler, onOpen, relation}) {
   </Action>;
 }
 
-function Dynasty({openRuler, camera}) {
+function Dynasty({camera}) {
   const {styles, colors, t} = useUI();
+  const [ruler, openRuler] = useState(null);
+  const closeRuler = () => openRuler(null);
   const [name, setName] = useState('');
   const [mode, setMode] = useState('tree');
   const term = normalize(name.trim());
@@ -182,9 +187,9 @@ function Dynasty({openRuler, camera}) {
         ['Louvre · Tarihî hanedan ağacı', treeSource],
         ['Çağatay Uluçay · Aile kayıtları', familySource],
       ]} onOpenSource={url => openSource(url, t)}/>
-      {inTree && <Text style={styles.meta}>{t('Sürükle veya iki parmakla yakınlaştır. Portre kaynak açar, isim bilgi kartını.')}</Text>}
+      {inTree && <Text style={styles.meta}>{t('Ağacı sürükle veya yakınlaştır. Bilgi kartı için padişaha dokun.')}</Text>}
     </View>
-    {inTree ? <FamilyTree camera={camera} onOpenRuler={openRuler} onOpenPortrait={url => openSource(url, t)}/> :
+    {inTree ? <FamilyTree camera={camera} onOpenRuler={openRuler}/> :
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} style={styles.scroller}>
     <View style={styles.search}>
       <Icon name="search"/>
@@ -197,6 +202,22 @@ function Dynasty({openRuler, camera}) {
     </View>
     {!entries.length && <Text style={styles.body}>{t('Eşleşen padişah bulunamadı.')}</Text>}
     </ScrollView>}
+    <Modal visible={!!ruler} transparent animationType="fade" onRequestClose={closeRuler}>
+      <SafeAreaView style={styles.rulerOverlay}>
+        {ruler && <View style={styles.rulerSheet} accessibilityViewIsModal>
+          <View style={styles.rulerSheetHeader}>
+            <Text style={styles.rowTitle}>{ruler.name}</Text>
+            <Pressable style={styles.rulerClose} accessibilityRole="button"
+              accessibilityLabel={t('Kapat')} onPress={closeRuler}>
+              <Text style={styles.chevron}>×</Text>
+            </Pressable>
+          </View>
+          <ScrollView key={ruler.id} contentContainerStyle={styles.content}>
+            <RulerDetail ruler={ruler} openRuler={openRuler}/>
+          </ScrollView>
+        </View>}
+      </SafeAreaView>
+    </Modal>
   </View>;
 }
 
@@ -223,6 +244,7 @@ function RulerDetail({ruler, openRuler}) {
   const siblings = parent ? childrenOf(parent.id).filter(item => item.id !== ruler.id) : [];
   const ancestors = ancestorsOf(ruler.id);
   const facts = contextFor(ruler.id);
+  const [council, councilSource] = councilFor(ruler.id);
   return <>
     <Heading title={ruler.name} subtitle={t(ruler.reign)}/>
     <View style={styles.portrait}>
@@ -231,7 +253,11 @@ function RulerDetail({ruler, openRuler}) {
       <Text style={styles.meta}>{t(facts.seatNote)}</Text>
       <Source url={facts.seatSource} label="Saray kaynağını aç"/>
     </View>
+    <Text accessibilityRole="header" style={styles.section}>{t('Saltanatın dönüm noktaları')}</Text>
     <Text style={styles.body}>{rulerHighlight(language, ruler.id, facts.summary)}</Text>
+    <Text accessibilityRole="header" style={styles.section}>{t('Divan ve hükümet')}</Text>
+    <Text style={styles.body}>{t(council)}</Text>
+    <Source url={councilSource} label="Yönetim kaynağını aç"/>
     <Text accessibilityRole="header" style={styles.section}>{t('Aile kayıtları')}</Text>
     <Text style={styles.meta}>{t('Derlenen adlar kaynaklarda geçen bir seçkidir. Aynı adı taşıyan kişiler ve farklı yazımlar bulunabilir.')}</Text>
     <FamilyNames title="Eşler ve hanımlar" names={facts.partners}/>
@@ -381,27 +407,51 @@ function Timeline({openPeriod, openWorldMap, category, setCategory}) {
   </>;
 }
 
-function MigrationList({openRoute, openWorldMap, category, setCategory}) {
+const migrationLines = year => migrationFrames.find(frame => frame.year === year).routes;
+const turkicMigrationMaps = [
+  {lines: migrationLines('840 sonrası'), focus: [96, 44, 1.5], sharedOrigin: true,
+    names: [['Orhun bölgesi', 'Orkhon region'], ['Turfan', 'Turfan'], ['Gansu', 'Gansu']]},
+  {lines: [...migrationLines('1040'), ...migrationLines('1071')], focus: [49, 40, 1.55], names: [['Orta Asya', 'Central Asia'], ['Horasan', 'Khorasan'], ['İran', 'Iran'], ['Anadolu', 'Anatolia']]},
+  {lines: [[[42, 48], [35, 47], [29, 45], [25, 43]]], focus: [34, 46, 1.65], names: [['Karadeniz’in kuzeyindeki bozkırlar', 'Pontic steppe'], ['Balkanlar', 'Balkans']]},
+];
+const worldMigrationMaps = [
+  {...worldMapRoutes[1400], year: '1400', focus: [32, 14, 1.12], article: 'Sahra ve Hint Okyanusu ticaret ağları',
+    names: [['Timbuktu', 'Timbuktu'], ['Kuzey Afrika', 'North Africa'], ['Kilwa Kisiwani', 'Kilwa Kisiwani'], ['Batı Hindistan', 'Western India']]},
+  {...worldMapRoutes[1750], year: '1750', focus: [-25, 1, 1.18], article: 'Atlantik’te imparatorluklar ve zorunlu göç',
+    names: [['Batı Afrika', 'West Africa'], ['Karayipler', 'Caribbean'], ['Orta Afrika', 'Central Africa'], ['Brezilya', 'Brazil']]},
+];
+
+function MigrationList({category, setCategory}) {
   const {styles, language, t} = useUI();
+  const [selection, setSelection] = useState({turkic: 0, world: 0});
+  const index = selection[category];
+  const isWorld = category === 'world';
+  const maps = isWorld ? worldMigrationMaps : turkicMigrationMaps;
+  const map = maps[index];
+  const names = isWorld ? maps.map(item => language === 'tr' ? item.title : item.titleEn) : migrations.map(route => t(route.name));
+  const stops = useMemo(() => map.lines
+    .flatMap((line, lineIndex) => lineIndex && map.sharedOrigin ? [line.at(-1)] : [line[0], line.at(-1)])
+    .map((coordinates, stopIndex) => ({
+      coordinates, name: map.names[stopIndex][language === 'tr' ? 0 : 1],
+    })), [map, language]);
   return <>
     <Heading title="Göç rotaları"/>
     <HistoryCategories category={category} setCategory={setCategory}/>
-    {category === 'world' ? <View style={styles.list}>
-      {Object.entries(worldMapRoutes).map(([year, route]) => <Row key={year} title={language === 'tr' ? route.title : route.titleEn}
-        detail={year} onPress={() => openWorldMap(Number(year))}/>)}
-    </View> : <View style={styles.routeList}>
-      {migrations.map(route => <Action key={route.name} style={styles.routeCard} onPress={() => openRoute(route)}>
-        <View style={styles.routeCardHeader}>
-          <View style={styles.routeBadge}><Icon name="route"/></View>
-          <View style={styles.copy}>
-            <Text style={styles.date}>{t(route.date)}</Text>
-            <Text style={styles.rowTitle}>{t(route.name)}</Text>
-          </View>
-          <Text accessible={false} style={styles.chevron}>›</Text>
-        </View>
-        <Text style={styles.meta}>{t(route.from)} → {t(route.to)}</Text>
-      </Action>)}
-    </View>}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist"
+      contentContainerStyle={styles.migrationChoices}>
+      {names.map((name, position) => <Pressable key={name} accessibilityRole="tab"
+        accessibilityState={{selected: position === index}}
+        onPress={() => setSelection(previous => ({...previous, [category]: position}))}
+        style={[styles.migrationChoice, position === index && styles.dynastyModeActive]}>
+        <Text style={styles.rowTitle}>{name}</Text>
+      </Pressable>)}
+    </ScrollView>
+    <MigrationGlobe key={category + index} route={names[index]} lines={map.lines} focus={map.focus} stops={stops}/>
+    {isWorld ? <>
+      <Heading title={names[index]} subtitle={map.year}/>
+      <HistoryArticle article={localizeArticle(map.article, worldArticles[map.article], language)}/>
+      <SourceGroup sources={map.sources} onOpenSource={url => openSource(url, t)}/>
+    </> : <RouteDetail route={migrations[index]}/>}
   </>;
 }
 
@@ -523,7 +573,6 @@ function Atlas() {
     camera.value = null;
     push({kind: 'dynasty'});
   };
-  const openRuler = ruler => push({kind: 'ruler', ruler});
   const selectTab = id => {
     setStack([]);
     setTab(id);
@@ -545,9 +594,7 @@ function Atlas() {
 
   let page;
   if (screen?.kind === 'settings') page = <Settings/>;
-  else if (screen?.kind === 'route') page = <RouteDetail route={screen.route}/>;
-  else if (screen?.kind === 'dynasty') page = <Dynasty openRuler={openRuler} camera={camera}/>;
-  else if (screen?.kind === 'ruler') page = <RulerDetail ruler={screen.ruler} openRuler={openRuler}/>;
+  else if (screen?.kind === 'dynasty') page = <Dynasty camera={camera}/>;
   else if (screen?.kind === 'period') page = <PeriodDetail period={screen.period} openTopic={openTopic} openDynasty={openDynasty}
     openWorldMap={openWorldMap}/>;
   else if (screen?.kind === 'topic') page = <TopicDetail topic={screen.topic} period={screen.period}
@@ -557,8 +604,7 @@ function Atlas() {
     onOpenRepublic={() => openPeriod(periods.find(period => period.id === 'republic'))}/>;
   else if (tab === 'timeline') page = <Timeline openPeriod={openPeriod} openWorldMap={openWorldMap}
     category={category} setCategory={setCategory}/>;
-  else if (tab === 'migration') page = <MigrationList openRoute={route => push({kind: 'route', route})} openWorldMap={openWorldMap}
-    category={category} setCategory={setCategory}/>;
+  else if (tab === 'migration') page = <MigrationList category={category} setCategory={setCategory}/>;
   else page = <Discover query={query} setQuery={setQuery} openPeriod={openPeriod} openTopic={openTopic}
     category={category} setCategory={setCategory}/>;
 
@@ -656,10 +702,9 @@ const makeStyles = colors => StyleSheet.create({
   timelineRow: {minHeight: 79, flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 15, paddingRight: 5},
   timelineDot: {marginTop: 4, width: 14, height: 14, borderRadius: 7, borderWidth: 3, backgroundColor: colors.paper},
   timelineTitle: {fontFamily: serif, fontWeight: '700', fontSize: 21, color: colors.ink},
-  routeList: {gap: 12},
-  routeCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 15, padding: 15, gap: 11},
-  routeCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 11},
-  routeBadge: {width: 39, height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: colors.light},
+  migrationChoices: {gap: 8, alignItems: 'center'},
+  migrationChoice: {minHeight: 44, maxWidth: 240, justifyContent: 'center', paddingHorizontal: 12,
+    paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface},
   routePanel: {backgroundColor: colors.solid, padding: 19, borderRadius: 17, gap: 16},
   routeHeading: {color: colors.onSolid, fontSize: 17, fontWeight: '700'},
   stopList: {gap: 18, position: 'relative'},
@@ -679,6 +724,12 @@ const makeStyles = colors => StyleSheet.create({
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line},
   fullPortrait: {width: '100%', height: 280, borderRadius: 8, backgroundColor: colors.paper},
   dynastyIntro: {padding: 13, gap: 10, borderRadius: 15, backgroundColor: colors.light},
+  rulerOverlay: {flex: 1, justifyContent: 'center', padding: 14, backgroundColor: '#0009'},
+  rulerSheet: {flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center',
+    backgroundColor: colors.paper, borderRadius: 20, overflow: 'hidden'},
+  rulerSheetHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line},
+  rulerClose: {minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'},
   dynastyHeader: {paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 9},
   familyToggle: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44},
   dynastySwitch: {flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12, backgroundColor: colors.light},

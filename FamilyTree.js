@@ -21,14 +21,14 @@ function layoutTree() {
     const row = children.length
       ? (children[0].row + children.at(-1).row) / 2
       : nextLeaf++;
-    const node = {ruler, children, row, x: margin + generation * columnStep, y: margin + row * rowStep};
+    const node = {ruler, children, row, x: margin + row * columnStep, y: margin + generation * rowStep};
     nodes.set(ruler.id, node);
     return node;
   }
   visit(rulerById.get(1), 0);
   return {
-    nodes, width: margin * 2 + maxGeneration * columnStep + cardWidth,
-    height: margin * 2 + (nextLeaf - 1) * rowStep + cardHeight,
+    nodes, width: margin * 2 + (nextLeaf - 1) * columnStep + cardWidth,
+    height: margin * 2 + maxGeneration * rowStep + cardHeight,
   };
 }
 
@@ -66,48 +66,49 @@ function zoomAt(camera, nextScale, x, y, viewport) {
 
 function centerOn(node, viewport, showChildren = false) {
   const scale = showChildren
-    ? Math.min(0.9, Math.max(0.39, (viewport.height - 44) / (rowStep * 3 + cardHeight)))
+    ? Math.min(0.9, Math.max(0.39, (viewport.width - 44) / (columnStep * 3 + cardWidth)))
     : viewport.width >= 600 ? 0.92 : 0.73;
-  const focusX = node.x + cardWidth / 2 + (showChildren ? columnStep / 2 : 0);
+  const focusX = node.x + cardWidth / 2;
+  const focusY = node.y + cardHeight / 2 + (showChildren ? rowStep / 2 : 0);
   return constrain(viewport.width / 2 - focusX * scale,
-    viewport.height / 2 - (node.y + cardHeight / 2) * scale, scale, viewport);
+    viewport.height / 2 - focusY * scale, scale, viewport);
 }
 
 function Lines({node, styles}) {
   if (!node.children.length) return null;
-  const trunk = node.x + cardWidth + (columnStep - cardWidth) / 2;
-  const center = node.y + cardHeight / 2;
-  const top = node.children[0].y + cardHeight / 2;
-  const bottom = node.children.at(-1).y + cardHeight / 2;
+  const bottom = node.y + cardHeight;
+  const trunk = bottom + (rowStep - cardHeight) / 2;
+  const center = node.x + cardWidth / 2;
+  const left = node.children[0].x + cardWidth / 2;
+  const right = node.children.at(-1).x + cardWidth / 2;
   return <>
-    <View style={[styles.line, {left: node.x + cardWidth - 1, top: center, width: trunk - node.x - cardWidth + 2, height: 3}]}/>
-    {!!(bottom - top) && <View style={[styles.line, {left: trunk, top, width: 3, height: bottom - top + 3}]}/>}
+    <View style={[styles.line, {left: center, top: bottom - 1, width: 3, height: trunk - bottom + 2}]}/>
+    <View style={[styles.line, {left, top: trunk, width: right - left + 3, height: 3}]}/>
     {node.children.map(child => <View key={child.ruler.id}
-      style={[styles.line, {left: trunk, top: child.y + cardHeight / 2, width: child.x - trunk + 1, height: 3}]}/>)}
+      style={[styles.line, {left: child.x + cardWidth / 2, top: trunk, width: 3, height: child.y - trunk + 1}]}/>)}
   </>;
 }
 
-function TreeNode({node, onOpenRuler, onOpenPortrait, styles, t}) {
+function TreeNode({node, onOpenRuler, styles, t}) {
   const {ruler} = node;
-  return <View style={[styles.node, {left: node.x, top: node.y}]}>
-    <Pressable accessibilityRole="link" accessibilityLabel={ruler.name + ' ' + t('portre kaynağı')}
-      onPress={() => onOpenPortrait(ruler.portrait.url)} style={styles.picture}>
+  return <Pressable style={[styles.node, {left: node.x, top: node.y}]}
+    accessibilityRole="button" accessibilityLabel={ruler.name + ' ' + t('bilgileri')}
+    onPress={() => onOpenRuler(ruler)}>
+    <View style={styles.picture}>
       <Image source={ruler.portrait.thumb} style={styles.image}
         resizeMode={ruler.portrait.thumb === ruler.portrait.image ? 'contain' : 'cover'} accessible={false}/>
-      <Text style={styles.external} accessible={false}>↗</Text>
-    </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={ruler.name + ' ' + t('bilgileri')}
-      onPress={() => onOpenRuler(ruler)} style={styles.bio}>
+    </View>
+    <View style={styles.bio}>
       <Text style={styles.name} numberOfLines={2}>{ruler.name}</Text>
       <Text style={styles.reign} numberOfLines={2}>{ruler.reign}</Text>
-    </Pressable>
-  </View>;
+    </View>
+  </Pressable>;
 }
 
 const nodes = [...tree.nodes.values()];
 const jumps = [[2, 'Kuruluş'], [31, 'Dallanan kollar'], [34, 'Son dönem']];
 
-export function FamilyTree({camera, onOpenRuler, onOpenPortrait}) {
+export function FamilyTree({camera, onOpenRuler}) {
   const {colors, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const viewport = useSharedValue({width: 0, height: 0});
@@ -120,7 +121,7 @@ export function FamilyTree({camera, onOpenRuler, onOpenPortrait}) {
     viewport.value = bounds;
     camera.value = camera.value
       ? constrain(camera.value.x, camera.value.y, camera.value.scale, bounds)
-      : centerOn(tree.nodes.get(31), bounds, true);
+      : centerOn(tree.nodes.get(1), bounds);
   };
 
   const pan = Gesture.Pan().minDistance(7).maxPointers(1)
@@ -186,7 +187,7 @@ export function FamilyTree({camera, onOpenRuler, onOpenPortrait}) {
             {nodes.map(node => <Lines key={node.ruler.id} node={node} styles={styles}/>)}
           </View>
           {nodes.map(node => <TreeNode key={node.ruler.id} node={node} styles={styles} t={t}
-            onOpenRuler={onOpenRuler} onOpenPortrait={onOpenPortrait}/>)}
+            onOpenRuler={onOpenRuler}/>)}
         </Animated.View>
       </View>
     </GestureDetector>
@@ -211,8 +212,6 @@ const makeStyles = colors => StyleSheet.create({
     borderRadius: 13, borderWidth: 2, borderColor: colors.canvasLine, overflow: 'hidden'},
   picture: {width: '100%', height: 91, alignItems: 'center', backgroundColor: colors.photo, overflow: 'hidden'},
   image: {width: 98, height: '100%'},
-  external: {position: 'absolute', right: 6, top: 5, color: colors.onSolid, fontSize: 16, fontWeight: '700',
-    backgroundColor: colors.solid, borderRadius: 6, paddingHorizontal: 4},
   bio: {flex: 1, justifyContent: 'center', paddingHorizontal: 7, gap: 4},
   name: {fontSize: 14, fontWeight: '800', color: colors.ink},
   reign: {fontSize: 11, color: colors.muted, fontWeight: '600'},
