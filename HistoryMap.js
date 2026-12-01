@@ -107,7 +107,7 @@ function PeriodContext({context, year, language, onOpenSource, styles, t}) {
   </View>;
 }
 
-export function HistoryMap({position, setPosition, view, setView, globeYear, onGlobeYearChange, onOpenSource, onOpenRepublic}) {
+export function HistoryMap({position, setPosition, view, setView, globeYear, globeDynasty, onGlobeYearChange, onOpenSource, onOpenRepublic, onOpenDynasty}) {
   const {colors, language, dark, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const [playing, setPlaying] = useState(false);
@@ -153,9 +153,9 @@ export function HistoryMap({position, setPosition, view, setView, globeYear, onG
 
   return <View style={styles.shell}>
     <Text accessibilityRole="header" style={styles.heading}>{t('Tarih haritası')}</Text>
-    {view === 'globe' ? <WorldGlobe initialPosition={position} initialYear={globeYear}
+    {view === 'globe' ? <WorldGlobe initialPosition={position} initialYear={globeYear} initialDynasty={globeDynasty}
       mapModes={mapModes} onYearChange={onGlobeYearChange}
-      onOpenSource={onOpenSource} onOpenRepublic={onOpenRepublic}/> : <>
+      onOpenSource={onOpenSource} onOpenRepublic={onOpenRepublic} onOpenDynasty={onOpenDynasty}/> : <>
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>{mapModes}</ScrollView>
     <View style={styles.card}>
       <View style={styles.event}>

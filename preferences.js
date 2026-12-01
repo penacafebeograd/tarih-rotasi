@@ -1,11 +1,10 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import {Platform, useColorScheme} from 'react-native';
+import {useColorScheme} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {languages, translate} from './localization';
 
-
 const legacyKey = '@tarih-rotasi/preferences-v1';
-const storedKey = Platform.OS === 'ios' ? '@tarih-rotasi/preferences-v2' : legacyKey;
+const storedKey = '@tarih-rotasi/preferences-v2';
 const choices = ['system', 'light', 'dark'];
 const defaults = {language: 'en', appearance: 'system'};
 const colors = {
@@ -24,7 +23,6 @@ const colors = {
 };
 const Preferences = createContext(null);
 
-
 export function PreferenceProvider({children}) {
   const system = useColorScheme();
   const [preferences, setPreferences] = useState(defaults);
@@ -34,14 +32,13 @@ export function PreferenceProvider({children}) {
     let active = true;
     async function restore() {
       try {
-        let saved = JSON.parse(await AsyncStorage.getItem(storedKey));
-        if (!saved && storedKey !== legacyKey) {
-          // Older builds stored Turkish even when the user had never picked a language.
-          const legacy = JSON.parse(await AsyncStorage.getItem(legacyKey));
-          if (legacy) saved = {appearance: legacy.appearance};
-        }
-        if (!active || edited.current || !saved) return;
-        const {language, appearance} = saved;
+        const saved = JSON.parse(await AsyncStorage.getItem(storedKey));
+        // The legacy record also contains automatically saved language defaults.
+        // Only migrate its appearance, since its language has no selection history.
+        const legacy = saved ? null : JSON.parse(await AsyncStorage.getItem(legacyKey));
+        if (!active || edited.current) return;
+        const language = saved?.language;
+        const appearance = (saved || legacy)?.appearance;
         setPreferences({
           language: languages.some(([code]) => code === language) ? language : defaults.language,
           appearance: choices.includes(appearance) ? appearance : defaults.appearance,
@@ -75,7 +72,6 @@ export function PreferenceProvider({children}) {
   }, [preferences, system]);
   return <Preferences.Provider value={value}>{children}</Preferences.Provider>;
 }
-
 
 export function usePreferences() {
   return useContext(Preferences);

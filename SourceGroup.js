@@ -6,7 +6,7 @@ import {usePreferences} from './preferences';
 
 export function SourceGroup({sources, onOpenSource, alwaysSeparate = false, preserveLabels = false}) {
   const {colors, language, t} = usePreferences();
-  const {top} = useSafeAreaInsets();
+  const {top, bottom, left, right} = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const separate = alwaysSeparate || sources.length >= 4;
@@ -24,8 +24,8 @@ export function SourceGroup({sources, onOpenSource, alwaysSeparate = false, pres
       <Text style={[styles.link, {color: colors.green}]}>{t('Kaynakça')} ({sources.length}) →</Text>
     </Pressable>
     <Modal visible={open} onRequestClose={close}>
-      <SafeAreaView edges={{top: 'maximum', right: 'additive', bottom: 'additive', left: 'additive'}}
-        style={[styles.screen, {backgroundColor: colors.paper, paddingTop: top}]}>
+      <SafeAreaView edges={{top: 'maximum', bottom: 'maximum', left: 'maximum', right: 'maximum'}}
+        style={[styles.screen, {backgroundColor: colors.paper, paddingTop: top, paddingBottom: bottom, paddingLeft: left + 20, paddingRight: right + 20}]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('Geri')} style={styles.target} onPress={close}>
           <Text style={[styles.link, {color: colors.green}]}>← {t('Geri')}</Text>
         </Pressable>
@@ -37,7 +37,7 @@ export function SourceGroup({sources, onOpenSource, alwaysSeparate = false, pres
 }
 
 const styles = StyleSheet.create({
-  screen: {flex: 1, paddingHorizontal: 20},
+  screen: {flex: 1},
   title: {fontSize: 24, fontWeight: '700', marginBottom: 12},
   target: {minHeight: 44, justifyContent: 'center', paddingVertical: 5},
   link: {fontSize: 12, lineHeight: 18, fontWeight: '600'},

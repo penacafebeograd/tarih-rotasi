@@ -10,7 +10,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.tarihrotasi.app",
-      "buildNumber": "9",
+      "buildNumber": "10",
       "config": {
         "usesNonExemptEncryption": false
       }

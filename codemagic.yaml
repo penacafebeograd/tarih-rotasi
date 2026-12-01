@@ -51,7 +51,7 @@ workflows:
 
           info_path = app_delegate.with_name('Info.plist')
           info = plistlib.loads(info_path.read_bytes())
-          info['CFBundleVersion'] = '9'
+          info['CFBundleVersion'] = '10'
           info['UIApplicationSceneManifest'] = {
               'UIApplicationSupportsMultipleScenes': False,
               'UISceneConfigurations': {

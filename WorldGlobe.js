@@ -1,4 +1,5 @@
 import {SourceGroup} from './SourceGroup';
+import {dynastyForPolity} from './world-dynasties';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import Slider from '@react-native-community/slider';
@@ -57,10 +58,11 @@ function Control({label, symbol, compact, onPress, styles, selected, disabled}) 
 const formatYear = (year, language) => year >= 0 ? String(year) :
   mapLanguage(language) === 'tr' ? 'MÖ ' + -year : -year + ' BCE';
 
-export function WorldGlobe({initialPosition, initialYear, mapModes, onYearChange, onOpenSource, onOpenRepublic}) {
+export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapModes, onYearChange, onOpenSource, onOpenRepublic, onOpenDynasty}) {
   const {colors, dark, language, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const web = useRef(null);
+  const pendingDynasty = useRef(initialDynasty);
   const pendingFocus = useRef(preStateFocus[initialYear] || null);
   const [index, setIndex] = useState(() => {
     const requested = initialYear ?? rasterYears[initialPosition];
@@ -106,7 +108,16 @@ export function WorldGlobe({initialPosition, initialYear, mapModes, onYearChange
       places: places.map(({name, coordinates, archaeological}) => ({name, coordinates, archaeological,
         visible: archaeological ? archaeology : markers})), routes: existing?.frame.routes || route?.lines || []};
     send('window.setGlobeFrame(' + JSON.stringify(frame) + ',' + JSON.stringify(selected) + ')');
-    if (pendingFocus.current) {
+    if (pendingDynasty.current) {
+      const {id, sourceName} = pendingDynasty.current;
+      const exactIndex = sourceName ? areas.findIndex(area => area.sourceName === sourceName) : -1;
+      const areaIndex = exactIndex >= 0 ? exactIndex : areas.findIndex(area => dynastyForPolity(area.sourceName) === id);
+      pendingDynasty.current = null;
+      if (areaIndex >= 0) {
+        setSelected({kind: 'area', index: areaIndex});
+        send('window.focusGlobeArea(' + areaIndex + ')');
+      }
+    } else if (pendingFocus.current) {
       send('window.focusGlobe(' + pendingFocus.current.join(',') + ')');
       pendingFocus.current = null;
     }
@@ -160,6 +171,7 @@ export function WorldGlobe({initialPosition, initialYear, mapModes, onYearChange
   ].filter(item => normalize(item.name).includes(needle) ||
     normalize((item.kind === 'place' ? places : areas)[item.i].sourceName).includes(needle)).slice(0, 6) : [];
   const feature = selected?.kind === 'area' ? areas[selected.index] : selected && places[selected.index];
+  const dynasty = selected?.kind === 'area' && dynastyForPolity(feature?.sourceName);
   const links = feature?.sources || (feature?.wiki ? [['Wikipedia · ' + feature.name,
     'https://en.wikipedia.org/wiki/' + encodeURIComponent(feature.wiki.replaceAll(' ', '_'))]] : []);
 
@@ -237,6 +249,7 @@ export function WorldGlobe({initialPosition, initialYear, mapModes, onYearChange
       <Text accessibilityRole="header" style={styles.title}>{feature.name}</Text>
       {!!feature.from && <Text style={styles.caption}>{mapTerm(language, 'Geometrinin veri aralığı')} · {feature.from}–{feature.to}</Text>}
       {feature.text && <Text style={styles.body}>{feature.text}</Text>}
+      {dynasty && <Control label={t('Hanedanı aç')} onPress={() => onOpenDynasty(dynasty, feature.sourceName)} styles={styles}/>}
       <SourceGroup alwaysSeparate sources={links} onOpenSource={onOpenSource}/>
     </View>}
     {context && <View style={styles.card}>

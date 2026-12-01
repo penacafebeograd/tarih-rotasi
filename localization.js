@@ -18,6 +18,8 @@ const strings = {
   'Bazı tarih metinleri ve kaynaklar Türkçe gösterilir.': ['Some historical texts and sources are shown in Turkish.', 'Некоторые исторические тексты и источники доступны на турецком.', 'Algunos textos históricos y fuentes se muestran en turco.', 'Certains textes historiques et sources sont en turc.', 'Einige historische Texte und Quellen werden auf Türkisch angezeigt.'],
   'Keşfet': ['Explore', 'Обзор', 'Explorar', 'Explorer', 'Entdecken'],
   'Zaman çizelgesi': ['Timeline', 'Хронология', 'Cronología', 'Chronologie', 'Zeitleiste'],
+  'Hanedanı aç': ['Open dynasty', 'Открыть династию', 'Abrir dinastía', 'Ouvrir la dynastie', 'Dynastie öffnen'],
+  'Hanedanlar': ['Dynasties', 'Династии', 'Dinastías', 'Dynasties', 'Dynastien'],
   'Göç rotaları': ['Migrations', 'Миграции', 'Migraciones', 'Migrations', 'Migrationen'],
   'Harita': ['Map', 'Карта', 'Mapa', 'Carte', 'Karte'],
   'Geri': ['Back', 'Назад', 'Atrás', 'Retour', 'Zurück'],

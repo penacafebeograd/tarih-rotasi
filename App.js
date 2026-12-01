@@ -9,6 +9,10 @@ import {useSharedValue} from 'react-native-reanimated';
 import {migrations, periods} from './content';
 import {ancestorsOf, childrenOf, historySource, orhanSource, rulerById, sultans, treeSource} from './dynasty';
 import {FamilyTree} from './FamilyTree';
+import {worldDynasties} from './world-dynasties';
+import {rulerBiographies} from './ruler-biographies';
+import {familyGenealogySource, memberBiographies, muradBiographySource, researchedMemberBiographies, verifiedMemberMothers} from './dynasty-members';
+import {additionalChildren, memberDates} from './dynasty-genealogy';
 import {DynastyChat} from './DynastyChat';
 import {successionGuide, successionSources} from './dynasty-succession';
 import {MigrationGlobe} from './MigrationGlobe';
@@ -28,7 +32,7 @@ import {contextFor, familyIndex, familySource} from './ruler-context';
 const tabs = [
   {id: 'discover', label: 'Keşfet', icon: 'compass'},
   {id: 'timeline', label: 'Zaman çizelgesi', icon: 'timeline'},
-  {id: 'migration', label: 'Göç rotaları', icon: 'route'},
+  {id: 'dynasties', label: 'Hanedanlar', icon: 'tree'},
   {id: 'map', label: 'Harita', icon: 'map'},
 ];
 const eraColors = ['#9A5337', '#356452', '#87612F', '#6C5149', '#45616C'];
@@ -92,6 +96,7 @@ function Icon({name, color}) {
       <View style={[styles.routeIconDot, stroke]}/>
       <View style={[styles.routeIconDot, stroke, styles.routeIconEnd]}/>
     </View>}
+    {name === 'tree' && <Text style={{color, fontSize: 20, lineHeight: 22}}>⑂</Text>}
     {name === 'map' && <View style={[styles.mapIcon, stroke]}><View style={[styles.mapFold, fill]}/></View>}
     {name === 'search' && <View style={[styles.lens, stroke]}><View style={[styles.handle, fill]}/></View>}
   </View>;
@@ -164,18 +169,28 @@ function RulerCard({ruler, onOpen, relation}) {
   </Action>;
 }
 
-function Dynasty({camera}) {
+const sheetSafeEdges = {top: 'maximum', bottom: 'maximum', left: 'maximum', right: 'maximum'};
+
+function RulerSheetSafeArea({children, style}) {
   const insets = useSafeAreaInsets();
-  // The transparent iOS modal can report zero native insets during presentation.
-  const iosModalPadding = Platform.OS === 'ios' ? {
+  // A transparent modal can report zero insets while it is presenting.
+  return <SafeAreaView edges={sheetSafeEdges} style={[style, {
     paddingTop: insets.top + 14,
     paddingBottom: insets.bottom + 14,
     paddingLeft: insets.left + 14,
     paddingRight: insets.right + 14,
-  } : null;
+  }]}>{children}</SafeAreaView>;
+}
+
+function Dynasty({camera, openMap}) {
   const {styles, colors, language, t} = useUI();
   const [ruler, openRuler] = useState(null);
-  const closeRuler = () => openRuler(null);
+  const [member, openMember] = useState(null);
+  const closeRuler = () => {
+    openMember(null);
+    openRuler(null);
+  };
+  const backFromSheet = member ? () => openMember(member.parentMember ?? null) : closeRuler;
   const [name, setName] = useState('');
   const [mode, setMode] = useState('tree');
   const term = normalize(name.trim());
@@ -202,6 +217,9 @@ function Dynasty({camera}) {
         ['Çağatay Uluçay · Aile kayıtları', familySource],
       ]} onOpenSource={url => openSource(url, t)}/>
     </View>
+    <Action onPress={openMap} style={styles.settingsButton}>
+      <Text style={styles.linkText}>{guideLanguage === 'tr' ? 'Haritada göster' : 'View on map'}</Text>
+    </Action>
     {inTree && <FamilyTree camera={camera} onOpenRuler={openRuler}/>}
     {mode === 'succession' &&
       <ScrollView contentContainerStyle={styles.content} style={styles.scroller}>
@@ -228,42 +246,95 @@ function Dynasty({camera}) {
     </View>
     {!entries.length && <Text style={styles.body}>{t('Eşleşen padişah bulunamadı.')}</Text>}
     </ScrollView>}
-    <Modal visible={!!ruler} transparent animationType="fade" onRequestClose={closeRuler}>
-      <SafeAreaView edges={iosModalPadding ? [] : undefined}
-        style={[styles.rulerOverlay, iosModalPadding]}>
+    <Modal visible={!!ruler} transparent animationType="fade" onRequestClose={backFromSheet}>
+      <RulerSheetSafeArea style={styles.rulerOverlay}>
         {ruler && <View style={styles.rulerSheet} accessibilityViewIsModal>
           <View style={styles.rulerSheetHeader}>
-            <Text style={[styles.rowTitle, {flexShrink: 1}]}>{ruler.name}</Text>
+            <Text style={[styles.rowTitle, {flexShrink: 1}]}>{member?.name ?? ruler.name}</Text>
             <Pressable style={styles.rulerClose} accessibilityRole="button"
               accessibilityLabel={t('Kapat')} onPress={closeRuler}>
               <Text style={styles.chevron}>×</Text>
             </Pressable>
           </View>
-          <ScrollView key={ruler.id} contentContainerStyle={styles.content}>
-            <RulerDetail ruler={ruler} openRuler={openRuler}/>
+          <ScrollView key={ruler.id} style={member ? {display: 'none'} : undefined}
+            contentContainerStyle={styles.content}>
+            <RulerDetail ruler={ruler} openRuler={openRuler} openMember={openMember}/>
           </ScrollView>
+          {member && <ScrollView key={member.recordKey} contentContainerStyle={styles.content}>
+            <DynastyMemberDetail ruler={ruler} member={member} onBack={backFromSheet} openMember={openMember}/>
+          </ScrollView>}
         </View>}
-      </SafeAreaView>
+      </RulerSheetSafeArea>
     </Modal>
   </View>;
 }
 
-function FamilyNames({title, names}) {
-  const {styles, t} = useUI();
+function FamilyNames({title, names, relation, relationship, namesakes, source, onSelect}) {
+  const {styles, t, language} = useUI();
   const [expanded, setExpanded] = useState(false);
   return <View style={styles.dynastyIntro}>
     <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.familyToggle}
       onPress={() => setExpanded(previous => !previous)}>
-      <Text style={styles.rowTitle}>{t(title)}{names.length ? ` (${names.length})` : ''}</Text>
+      <Text style={[styles.rowTitle, {flexShrink: 1}]}>{title}{names.length ? ` (${names.length})` : ''}</Text>
       <Text accessible={false} style={styles.chevron}>{expanded ? '−' : '+'}</Text>
     </Pressable>
-    {expanded && <Text selectable style={styles.body}>
-      {names.length ? names.join(' · ') : t('Bu kişi için derlenen kaynaklarda isim bulunamadı.')}
-    </Text>}
+    {expanded && (names.length ? <View style={styles.list}>
+      {names.map(name => <Row key={name} title={name}
+        onPress={() => onSelect({name, relation, relationship, source,
+          recordKey: namesakes.has(name) ? relationship + ":" + name : name})}/>)}
+    </View> : <Text style={styles.body}>{language === 'tr' ? 'Derlenen kaynaklarda isim bulunamadı.' :
+      'No names were found in the sources consulted.'}</Text>)}
   </View>;
 }
 
-function RulerDetail({ruler, openRuler}) {
+function DynastyMemberDetail({ruler, member, onBack, openMember}) {
+  const {styles, language} = useUI();
+  const tr = language === 'tr';
+  const person = researchedMemberBiographies[ruler.id]?.[member.recordKey] || memberBiographies[ruler.id]?.[member.recordKey];
+  const mother = verifiedMemberMothers[ruler.id]?.[member.recordKey];
+  const dates = memberDates[ruler.id]?.[member.recordKey] ||
+    additionalChildren[ruler.id]?.[member.relationship === 'son' ? 'sons' : 'daughters']?.[member.recordKey];
+  const source = person?.[2] || (ruler.id === 17 && person ? muradBiographySource : member.source);
+  const sources = Array.isArray(source) ? source : [source];
+  return <>
+    <Row title={member.parentMember ? (tr ? 'Ebeveyn kartına dön' : 'Back to parent’s card') :
+      (tr ? 'Padişah kartına dön' : 'Back to ruler card')} onPress={onBack}/>
+    <Heading title={member.name} subtitle={member.relation}/>
+    <Text style={styles.rowTitle}>{member.relationship === 'consort' ? (member.recordKey === 'Dilpezir Kadın' ? (tr ? 'Kaynaklarda ilişkilendirilen padişah' : 'Ruler named in some sources') : (tr ? 'Padişah' : 'Ruler')) :
+      ruler.id === 18 && member.recordKey === 'Şehzade Osman' ? (tr ? 'İddia edilen babası' : 'Reported father') :
+      (tr ? 'Babası' : 'Father')} · {member.father ?? ruler.name}</Text>
+    {mother && <>
+      <Text selectable style={styles.rowTitle}>{tr ? 'Annesi' : 'Mother'} · {mother[0]}</Text>
+      <Source url={mother[1]} label={tr ? 'Ebeveyn kaynağını aç' : 'Open parentage source'}/>
+    </>}
+    {dates && <Text selectable style={styles.meta}>{tr ? 'Soy çizelgesindeki tarihler' : 'Dates in the genealogy'} · {dates}</Text>}
+    {dates && !person && <Text selectable style={styles.body}>{tr ?
+      'Soy çizelgesi bu kişiyi aile kaydında gösteriyor. Ölüm nedeni veya hayatındaki olaylar hakkında doğrulanmış ayrıntılar henüz bu karta eklenmedi.' :
+      'The genealogy records this person in the family. Further events or the cause of death have yet to be verified.'}</Text>}
+    {(person || !dates) && <Text selectable style={styles.body}>{person ? person[tr ? 0 : 1] :
+      tr ? 'Derlenen aile kayıtlarında adı geçiyor. Hayatının ayrıntıları henüz bu karta eklenmedi.' :
+        'The compiled family records name this person. Further biographical details have yet to be added to this card.'}</Text>}
+    {ruler.id === 26 && member.recordKey === "Beyhan Sultan" && <Row title="Hatice Hanımsultan"
+      detail={tr ? "Kızı" : "Daughter"} onPress={() => openMember({
+        name: "Hatice Hanımsultan", recordKey: "Hatice Hanımsultan",
+        relation: tr ? "III. Mustafa’nın torunu" : "Granddaughter of Mustafa III",
+        father: "Silahdar Mustafa Paşa", parentMember: member,
+      })}/>}
+    {ruler.id === 33 && member.recordKey === "Mehmed Selahaddin" && <Row title="Ahmed Nihad"
+      detail={tr ? "Oğlu" : "Son"} onPress={() => openMember({
+        name: "Ahmed Nihad", recordKey: "Ahmed Nihad",
+        relation: tr ? "V. Murad’ın torunu" : "Grandson of Murad V",
+        father: "Mehmed Selahaddin", parentMember: member,
+      })}/>}
+    {(person || !dates) && sources.map((url, index) => <Source key={url} url={url}
+      label={sources.length === 1 ? (tr ? 'Kaynağı aç' : 'Open source') :
+        (tr ? `Kaynak ${index + 1}` : `Source ${index + 1}`)}/>)}
+    {(dates || source !== familyGenealogySource) && !(person && source === familyGenealogySource) && <Source url={familyGenealogySource}
+      label={tr ? 'Osmanlı sultanlarının soy çizelgesi' : 'Genealogy of the Ottoman sultans'}/>}
+  </>;
+}
+
+function RulerDetail({ruler, openRuler, openMember}) {
   const {styles, t, language} = useUI();
   const {portrait} = ruler;
   const parent = rulerById.get(ruler.parentId);
@@ -271,9 +342,21 @@ function RulerDetail({ruler, openRuler}) {
   const siblings = parent ? childrenOf(parent.id).filter(item => item.id !== ruler.id) : [];
   const ancestors = ancestorsOf(ruler.id);
   const facts = contextFor(ruler.id);
+  const tr = language === 'tr';
+  const recordedDaughters = facts.otherChildren.filter(name => / (Sultan|Hatun|Hanım)(?: \([^()]+\))?$/.test(name) && name !== 'Cem Sultan');
+  const additions = additionalChildren[ruler.id];
+  const daughters = [...recordedDaughters, ...Object.keys(additions?.daughters || {})];
+  const princes = [...facts.otherChildren.filter(name => !recordedDaughters.includes(name)),
+    ...Object.keys(additions?.sons || {})];
+  const familyNames = [...facts.partners, ...princes, ...daughters];
+  const namesakes = new Set(familyNames.filter((name, index) => familyNames.indexOf(name) !== index));
   const [council, councilSource] = councilFor(ruler.id);
   return <>
     <Heading title={ruler.name} subtitle={t(ruler.reign)}/>
+    <Text accessibilityRole="header" style={styles.section}>{tr ? 'Hayatı ve tahta çıkışı' : 'Life and accession'}</Text>
+    <Text selectable style={styles.body}>{rulerBiographies[ruler.id - 1][tr ? 0 : 1]}</Text>
+    <Source url={ruler.id === 17 ? muradBiographySource : historySource}
+      label={tr ? 'Biyografi kaynağı' : 'Biography source'}/>
     <View style={styles.portrait}>
       <Text accessibilityRole="header" style={styles.section}>{t('Saray ve yönetim merkezi')}</Text>
       <Text style={styles.rowTitle}>{t(facts.seat)}</Text>
@@ -287,8 +370,12 @@ function RulerDetail({ruler, openRuler}) {
     <Source url={councilSource} label="Yönetim kaynağını aç"/>
     <Text accessibilityRole="header" style={styles.section}>{t('Aile kayıtları')}</Text>
     <Text style={styles.meta}>{t('Derlenen adlar kaynaklarda geçen bir seçkidir. Aynı adı taşıyan kişiler ve farklı yazımlar bulunabilir.')}</Text>
-    <FamilyNames title="Eşler ve hanımlar" names={facts.partners}/>
-    <FamilyNames title="Diğer çocukları" names={facts.otherChildren}/>
+    <FamilyNames title={t('Eşler ve hanımlar')} names={facts.partners}
+      relationship="consort" namesakes={namesakes} relation={tr ? 'Eşi veya hanımı' : 'Consort'} source={familySource} onSelect={openMember}/>
+    <FamilyNames title={tr ? 'Padişah olmayan oğulları' : 'Sons who did not reign'} names={princes}
+      relationship="son" namesakes={namesakes} relation={tr ? 'Oğlu' : 'Son'} source={familyGenealogySource} onSelect={openMember}/>
+    <FamilyNames title={tr ? 'Kızları' : 'Daughters'} names={daughters}
+      relationship="daughter" namesakes={namesakes} relation={tr ? 'Kızı' : 'Daughter'} source={familySource} onSelect={openMember}/>
     <Source url={familyIndex} label="Uluçay · Kadınlar ve kızlar"/>
     {facts.additionalSource && <Source url={facts.additionalSource} label="Aileye ilişkin ek kaynak"/>}
     <View style={styles.dynastyIntro}>
@@ -405,9 +492,12 @@ function Discover({query, setQuery, openPeriod, openTopic, category, setCategory
   </>;
 }
 
-function Timeline({openPeriod, openWorldMap, category, setCategory}) {
+function Timeline({openPeriod, openWorldMap, openDynasty, openWorldDynasty, category, setCategory}) {
   const {styles, colors, language, t} = useUI();
   const world = category === 'world';
+  const locale = language === 'tr' ? 'tr' : 'en';
+  const dynasties = world ? worldDynasties : worldDynasties.filter(entry =>
+    ['seljuk', 'timurid', 'safavid', 'mughal'].includes(entry.id));
   return <>
     <Heading title="Zaman çizelgesi"/>
     <HistoryCategories category={category} setCategory={setCategory}/>
@@ -422,6 +512,12 @@ function Timeline({openPeriod, openWorldMap, category, setCategory}) {
         </View>
         <Text accessible={false} style={styles.chevron}>›</Text>
       </Action>)}
+    </View>
+    <Text accessibilityRole="header" style={styles.section}>{t('Hanedanlar')}</Text>
+    <View style={styles.list}>
+      <Row title="Osmanlı hanedanı" detail="1299–1922" onPress={openDynasty}/>
+      {dynasties.map(entry => <Row key={entry.id} title={entry.name[locale]} detail={entry.span}
+        onPress={() => openWorldDynasty(entry)}/>)}
     </View>
     {world && <>
       <Text accessibilityRole="header" style={styles.section}>{t('Haritada dünya tarihinin dönüm noktaları')}</Text>
@@ -581,8 +677,49 @@ function TopicDetail({topic, period, openTopic, openMigrations, openDynasty, ope
   </>;
 }
 
+function WorldDynastyOverview({entry, openTree, openMap}) {
+  const {styles, language, t} = useUI();
+  const locale = language === 'tr' ? 'tr' : 'en';
+  return <>
+    <Heading title={entry.name[locale]} subtitle={entry.span}/>
+    <Row title={locale === 'tr' ? 'Soy ağacını aç' : 'Open family tree'} onPress={openTree}/>
+    <Row title={locale === 'tr' ? 'Haritada göster' : 'View on map'} onPress={() => openMap(entry.mapYear, entry.id)}/>
+    <Text style={styles.body}>{entry.overview[locale]}</Text>
+    <Text accessibilityRole="header" style={styles.section}>{locale === 'tr' ? 'Veraset' : 'Succession'}</Text>
+    <Text style={styles.body}>{entry.succession[locale]}</Text>
+    <SourceGroup sources={entry.sources.map(url => [new URL(url).hostname.replace(/^www\./, ''), url])} onOpenSource={url => openSource(url, t)}/>
+  </>;
+}
+
+function WorldDynastyTree({entry, camera}) {
+  const {styles, language, t} = useUI();
+  const locale = language === 'tr' ? 'tr' : 'en';
+  const [person, setPerson] = useState(null);
+  const close = () => setPerson(null);
+  return <>
+    <FamilyTree camera={camera} rulers={entry.people} rootId={entry.rootId} onOpenRuler={setPerson}/>
+    <Modal visible={!!person} transparent animationType="fade" onRequestClose={close}>
+      <RulerSheetSafeArea style={styles.rulerOverlay}>
+        {person && <View style={styles.rulerSheet} accessibilityViewIsModal>
+          <View style={styles.rulerSheetHeader}>
+            <Text style={[styles.rowTitle, {flexShrink: 1}]}>{person.name}</Text>
+            <Pressable style={styles.rulerClose} accessibilityRole="button" accessibilityLabel={t('Kapat')} onPress={close}>
+              <Text style={styles.chevron}>×</Text>
+            </Pressable>
+          </View>
+          <ScrollView style={styles.scroller} contentContainerStyle={styles.content}>
+            <Text style={styles.meta}>{person.reign}</Text>
+            <Text style={styles.body}>{person.life[locale]}</Text>
+            <SourceGroup sources={person.sources.map(url => [new URL(url).hostname.replace(/^www\./, ''), url])} onOpenSource={url => openSource(url, t)}/>
+          </ScrollView>
+        </View>}
+      </RulerSheetSafeArea>
+    </Modal>
+  </>;
+}
+
 function Atlas() {
-  const {styles, dark, t} = useUI();
+  const {styles, dark, language, t} = useUI();
   const [tab, setTab] = useState('discover');
   const [stack, setStack] = useState([]);
   const [query, setQuery] = useState('');
@@ -591,6 +728,7 @@ function Atlas() {
   const [mapPosition, setMapPosition] = useState(1);
   const [mapView, setMapView] = useState('globe');
   const [globeYear, setGlobeYear] = useState(null);
+  const [globeDynasty, setGlobeDynasty] = useState(null);
   const screen = stack.at(-1);
   const back = () => setStack(previous => previous.slice(0, -1));
   const push = item => setStack(previous => [...previous, item]);
@@ -600,11 +738,17 @@ function Atlas() {
     camera.value = null;
     push({kind: 'dynasty'});
   };
+  const openWorldDynasty = entry => push({kind: 'worldDynasty', entry});
   const selectTab = id => {
     setStack([]);
     setTab(id);
   };
-  const openWorldMap = year => {
+  const openMigrations = () => {
+    setTab('map');
+    setStack([{kind: 'migration'}]);
+  };
+  const openWorldMap = (year, dynasty = null) => {
+    setGlobeDynasty(dynasty ? {id: dynasty} : null);
     setGlobeYear(year);
     setMapView('globe');
     selectTab('map');
@@ -621,17 +765,35 @@ function Atlas() {
 
   let page;
   if (screen?.kind === 'settings') page = <Settings/>;
-  else if (screen?.kind === 'dynasty') page = <Dynasty camera={camera}/>;
+  else if (screen?.kind === 'dynasty') page = <Dynasty camera={camera} openMap={() => openWorldMap(1600, 'ottoman')}/>;
+  else if (screen?.kind === 'worldDynasty') page = <WorldDynastyOverview entry={screen.entry} openMap={openWorldMap}
+    openTree={() => {camera.value = null; push({kind: 'worldDynastyTree', entry: screen.entry});}}/>;
+  else if (screen?.kind === 'worldDynastyTree') page = <WorldDynastyTree entry={screen.entry} camera={camera}/>;
   else if (screen?.kind === 'period') page = <PeriodDetail period={screen.period} openTopic={openTopic} openDynasty={openDynasty}
     openWorldMap={openWorldMap}/>;
   else if (screen?.kind === 'topic') page = <TopicDetail topic={screen.topic} period={screen.period}
-    openTopic={openTopic} openMigrations={() => selectTab('migration')} openDynasty={openDynasty} openWorldMap={openWorldMap}/>;
-  else if (tab === 'map') page = <HistoryMap position={mapPosition} setPosition={setMapPosition}
-    view={mapView} setView={setMapView} globeYear={globeYear} onGlobeYearChange={setGlobeYear} onOpenSource={url => openSource(url, t)}
-    onOpenRepublic={() => openPeriod(periods.find(period => period.id === 'republic'))}/>;
-  else if (tab === 'timeline') page = <Timeline openPeriod={openPeriod} openWorldMap={openWorldMap}
+    openTopic={openTopic} openMigrations={openMigrations} openDynasty={openDynasty} openWorldMap={openWorldMap}/>;
+  else if (screen?.kind === 'migration') page = <MigrationList category={category} setCategory={setCategory}/>;
+  else if (tab === 'dynasties') page = <>
+    <Heading title={t('Hanedanlar')}/>
+    <Row title="Osmanlı hanedanı" detail="36 padişahın soy ağacı ve tarihî tasvirleri" onPress={openDynasty}/>
+    {worldDynasties.map(entry => <Row key={entry.id} title={entry.name[language === 'tr' ? 'tr' : 'en']}
+      detail={entry.span} onPress={() => openWorldDynasty(entry)}/>)}
+  </>;
+  else if (tab === 'map') page = <>
+    <HistoryMap position={mapPosition} setPosition={setMapPosition}
+    view={mapView} setView={setMapView} globeYear={globeYear} globeDynasty={globeDynasty}
+    onGlobeYearChange={year => {setGlobeYear(year); setGlobeDynasty(null);}} onOpenSource={url => openSource(url, t)}
+    onOpenDynasty={(id, sourceName) => {
+      setGlobeDynasty({id, sourceName});
+      if (id === 'ottoman') openDynasty();
+      else openWorldDynasty(worldDynasties.find(entry => entry.id === id));
+    }}
+    onOpenRepublic={() => openPeriod(periods.find(period => period.id === 'republic'))}/>
+    <Row title="Göç rotaları" onPress={openMigrations}/>
+  </>;
+  else if (tab === 'timeline') page = <Timeline openPeriod={openPeriod} openWorldMap={openWorldMap} openDynasty={openDynasty} openWorldDynasty={openWorldDynasty}
     category={category} setCategory={setCategory}/>;
-  else if (tab === 'migration') page = <MigrationList category={category} setCategory={setCategory}/>;
   else page = <Discover query={query} setQuery={setQuery} openPeriod={openPeriod} openTopic={openTopic}
     category={category} setCategory={setCategory}/>;
 
@@ -646,7 +808,7 @@ function Atlas() {
         <Text style={styles.linkText}>{t('Ayarlar')}</Text>
       </Action>
     </View>}
-    {screen?.kind === 'dynasty' ? page : <ScrollView key={tab + stack.length} keyboardShouldPersistTaps="handled"
+    {['dynasty', 'worldDynastyTree'].includes(screen?.kind) ? page : <ScrollView key={tab + stack.length} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag" contentContainerStyle={styles.content} style={styles.scroller}>
       {page}
     </ScrollView>}
@@ -751,7 +913,7 @@ const makeStyles = colors => StyleSheet.create({
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line},
   fullPortrait: {width: '100%', height: 280, borderRadius: 8, backgroundColor: colors.paper},
   dynastyIntro: {padding: 13, gap: 10, borderRadius: 15, backgroundColor: colors.light},
-  rulerOverlay: {flex: 1, justifyContent: 'center', padding: 14, backgroundColor: '#0009'},
+  rulerOverlay: {flex: 1, justifyContent: 'center', backgroundColor: '#0009'},
   rulerSheet: {flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center',
     backgroundColor: colors.paper, borderRadius: 20, overflow: 'hidden'},
   rulerSheetHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
