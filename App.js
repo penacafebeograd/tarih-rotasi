@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
-import {useSharedValue} from 'react-native-reanimated';
+import Animated, {Keyframe, ReduceMotion, useReducedMotion, useSharedValue} from 'react-native-reanimated';
 import {migrations, periods} from './content';
 import {ancestorsOf, childrenOf, historySource, orhanSource, rulerById, sultans, treeSource} from './dynasty';
 import {FamilyTree} from './FamilyTree';
@@ -182,7 +182,7 @@ function RulerSheetSafeArea({children, style}) {
   }]}>{children}</SafeAreaView>;
 }
 
-function Dynasty({camera, openMap}) {
+function Dynasty({camera, openMap, openChat}) {
   const {styles, colors, language, t} = useUI();
   const [ruler, openRuler] = useState(null);
   const [member, openMember] = useState(null);
@@ -197,8 +197,6 @@ function Dynasty({camera, openMap}) {
   const inTree = mode === 'tree';
   const guideLanguage = language === 'tr' ? 'tr' : 'en';
   const entries = sultans.filter(ruler => normalize(ruler.name).includes(term));
-  if (mode === 'ask') return <DynastyChat language={guideLanguage} colors={colors}
-    onBack={() => setMode('succession')} onOpenSource={url => openSource(url, t)}/>;
   return <View style={styles.scroller}>
     <View style={styles.dynastyHeader}>
       <Text accessibilityRole="header" style={styles.dynastyTitle}>{t('Osmanlı hanedanı')}</Text>
@@ -223,7 +221,7 @@ function Dynasty({camera, openMap}) {
     {inTree && <FamilyTree camera={camera} onOpenRuler={openRuler}/>}
     {mode === 'succession' &&
       <ScrollView contentContainerStyle={styles.content} style={styles.scroller}>
-        <Row title={guideLanguage === 'tr' ? 'Hanedana Sor' : 'Ask the Dynasty'} onPress={() => setMode('ask')}/>
+        <Row title={guideLanguage === 'tr' ? 'Hanedana Sor' : 'Ask the Dynasty'} onPress={openChat}/>
         {successionGuide.map(section => {
           const [title, body] = section[guideLanguage];
           return <View key={section.en[0]}>
@@ -719,7 +717,7 @@ function WorldDynastyTree({entry, camera}) {
 }
 
 function Atlas() {
-  const {styles, dark, language, t} = useUI();
+  const {styles, colors, dark, language, t} = useUI();
   const [tab, setTab] = useState('discover');
   const [stack, setStack] = useState([]);
   const [query, setQuery] = useState('');
@@ -738,6 +736,7 @@ function Atlas() {
     camera.value = null;
     push({kind: 'dynasty'});
   };
+  const openChat = () => push({kind: 'dynastyChat'});
   const openWorldDynasty = entry => push({kind: 'worldDynasty', entry});
   const selectTab = id => {
     setStack([]);
@@ -765,7 +764,9 @@ function Atlas() {
 
   let page;
   if (screen?.kind === 'settings') page = <Settings/>;
-  else if (screen?.kind === 'dynasty') page = <Dynasty camera={camera} openMap={() => openWorldMap(1600, 'ottoman')}/>;
+  else if (screen?.kind === 'dynasty') page = <Dynasty camera={camera} openMap={() => openWorldMap(1600, 'ottoman')} openChat={openChat}/>;
+  else if (screen?.kind === 'dynastyChat') page = <DynastyChat language={language === 'tr' ? 'tr' : 'en'}
+    colors={colors} onOpenSource={url => openSource(url, t)}/>;
   else if (screen?.kind === 'worldDynasty') page = <WorldDynastyOverview entry={screen.entry} openMap={openWorldMap}
     openTree={() => {camera.value = null; push({kind: 'worldDynastyTree', entry: screen.entry});}}/>;
   else if (screen?.kind === 'worldDynastyTree') page = <WorldDynastyTree entry={screen.entry} camera={camera}/>;
@@ -776,6 +777,8 @@ function Atlas() {
   else if (screen?.kind === 'migration') page = <MigrationList category={category} setCategory={setCategory}/>;
   else if (tab === 'dynasties') page = <>
     <Heading title={t('Hanedanlar')}/>
+    <Row title={language === 'tr' ? 'Hanedana Sor' : 'Ask the Dynasty'}
+      detail={language === 'tr' ? 'Osmanlı veraseti hakkında sohbet et' : 'Chat about Ottoman succession'} onPress={openChat}/>
     <Row title="Osmanlı hanedanı" detail="36 padişahın soy ağacı ve tarihî tasvirleri" onPress={openDynasty}/>
     {worldDynasties.map(entry => <Row key={entry.id} title={entry.name[language === 'tr' ? 'tr' : 'en']}
       detail={entry.span} onPress={() => openWorldDynasty(entry)}/>)}
@@ -808,7 +811,7 @@ function Atlas() {
         <Text style={styles.linkText}>{t('Ayarlar')}</Text>
       </Action>
     </View>}
-    {['dynasty', 'worldDynastyTree'].includes(screen?.kind) ? page : <ScrollView key={tab + stack.length} keyboardShouldPersistTaps="handled"
+    {['dynasty', 'worldDynastyTree', 'dynastyChat'].includes(screen?.kind) ? page : <ScrollView key={tab + stack.length} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag" contentContainerStyle={styles.content} style={styles.scroller}>
       {page}
     </ScrollView>}
@@ -828,9 +831,33 @@ function Atlas() {
   </SafeAreaView>;
 }
 
+const launchMotion = new Keyframe({
+  0: {opacity: 1, transform: [{scale: 0.96}]},
+  55: {opacity: 1, transform: [{scale: 1}]},
+  100: {opacity: 0, transform: [{scale: 1}]},
+}).duration(650).reduceMotion(ReduceMotion.System);
+
+function LaunchMark() {
+  const {colors} = useUI();
+  const reducedMotion = useReducedMotion();
+  const [visible, setVisible] = useState(!reducedMotion);
+  useEffect(() => {
+    if (!visible) return;
+    const timeout = setTimeout(() => setVisible(false), 700);
+    return () => clearTimeout(timeout);
+  }, [visible]);
+  if (!visible) return null;
+  return <Animated.View entering={launchMotion} pointerEvents="none" accessible={false}
+    accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    style={[StyleSheet.absoluteFill, {backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center'}]}>
+    <Image source={require('./assets/app-icon.png')} style={{width: 88, height: 88, borderRadius: 19}}/>
+    <Text style={{color: colors.ink, fontFamily: serif, fontSize: 28, fontWeight: '700', marginTop: 14}}>Mapped Ages</Text>
+  </Animated.View>;
+}
+
 export default function App() {
   return <GestureHandlerRootView style={{flex: 1}}>
-    <SafeAreaProvider><PreferenceProvider><Atlas/></PreferenceProvider></SafeAreaProvider>
+    <SafeAreaProvider><PreferenceProvider><Atlas/><LaunchMark/></PreferenceProvider></SafeAreaProvider>
   </GestureHandlerRootView>;
 }
 
