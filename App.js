@@ -102,9 +102,9 @@ function Icon({name, color}) {
   </View>;
 }
 
-function Action({children, style, onPress, label, role = 'button'}) {
+function Action({children, style, onPress, label, rawLabel, role = 'button'}) {
   const {styles, t} = useUI();
-  return <Pressable accessibilityRole={role} accessibilityLabel={label ? t(label) : undefined} onPress={onPress}
+  return <Pressable accessibilityRole={role} accessibilityLabel={rawLabel ?? (label ? t(label) : undefined)} onPress={onPress}
     style={({pressed}) => [style, pressed && styles.pressed]}>
     {children}
   </Pressable>;
@@ -140,7 +140,8 @@ async function openSource(url, t = text => text) {
 
 function Source({url, label = 'Kaynağı aç', shortLabel}) {
   const {styles, t} = useUI();
-  return <Action role="link" label={label} style={styles.source} onPress={() => openSource(url, t)}>
+  return <Action role="link" rawLabel={shortLabel ? label : t(label)}
+    style={styles.source} onPress={() => openSource(url, t)}>
     <Text style={styles.sourceText}>{shortLabel || t(label)}</Text>
     <Text accessible={false} style={styles.sourceText}>↗</Text>
   </Action>;
@@ -148,8 +149,10 @@ function Source({url, label = 'Kaynağı aç', shortLabel}) {
 
 function Scene({image, caption}) {
   const {styles, t} = useUI();
+  const [failedImage, setFailedImage] = useState(null);
   return <View style={styles.scene}>
-    <Image source={image} style={styles.sceneImage} accessible={false}/>
+    {failedImage === image ? <Text style={styles.meta}>{t('Görsel yüklenemedi')}</Text> :
+      <Image source={image} style={styles.sceneImage} accessible={false} onError={() => setFailedImage(image)}/>}
     <Text style={styles.sceneCaption}>{t(caption)} · {t('Yapay zekâ ile canlandırma')}</Text>
   </View>;
 }
@@ -237,6 +240,9 @@ function Dynasty({camera, openMap, openChat}) {
       <Icon name="search"/>
       <TextInput accessibilityLabel={t('Padişah ara')} style={styles.input} value={name}
         onChangeText={setName} placeholder={t('Padişah ara')} placeholderTextColor={colors.muted} autoCorrect={false}/>
+      {!!name && <Action label="Aramayı temizle" style={styles.clear} onPress={() => setName('')}>
+        <Text style={styles.chevron}>×</Text>
+      </Action>}
     </View>
     {!term && <Text style={styles.meta}>{t('Tahta çıkış sırasına göre')}</Text>}
     <View style={styles.dynastyList}>
@@ -549,6 +555,7 @@ function MigrationList({category, setCategory}) {
   const isWorld = category === 'world';
   const maps = isWorld ? worldMigrationMaps : turkicMigrationMaps;
   const map = maps[index];
+  const article = isWorld && localizeArticle(map.article, worldArticles[map.article], language);
   const names = isWorld ? maps.map(item => language === 'tr' ? item.title : item.titleEn) : migrations.map(route => t(route.name));
   const stops = useMemo(() => map.lines
     .flatMap((line, lineIndex) => lineIndex && map.sharedOrigin ? [line.at(-1)] : [line[0], line.at(-1)])
@@ -556,7 +563,7 @@ function MigrationList({category, setCategory}) {
       coordinates, name: map.names[stopIndex][language === 'tr' ? 0 : 1],
     })), [map, language]);
   return <>
-    <Heading title="Göç rotaları"/>
+    <Heading title="Göç rotaları" subtitle="Çıkış ve varış bölgelerini ve tarihsel sonuçlarını incele."/>
     <HistoryCategories category={category} setCategory={setCategory}/>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist"
       contentContainerStyle={styles.migrationChoices}>
@@ -570,7 +577,7 @@ function MigrationList({category, setCategory}) {
     <MigrationGlobe key={category + index} route={names[index]} lines={map.lines} focus={map.focus} stops={stops}/>
     {isWorld ? <>
       <Heading title={names[index]} subtitle={map.year}/>
-      <HistoryArticle article={localizeArticle(map.article, worldArticles[map.article], language)}/>
+      {article && <HistoryArticle article={article}/>}
       <SourceGroup sources={map.sources} onOpenSource={url => openSource(url, t)}/>
     </> : <RouteDetail route={migrations[index]}/>}
   </>;
@@ -634,7 +641,8 @@ function PeriodDetail({period, openTopic, openDynasty, openWorldMap}) {
 
 function HistoryArticle({article}) {
   const {styles, language, t} = useUI();
-  const sources = [...new Map([...article.sections.map(section => section[2]), ...article.sources]
+  const sources = [...new Map([...article.sections.map(section => section[2]), ...(article.sources ?? [])]
+    .filter(source => source?.[1])
     .map(source => [source[1], source])).values()];
   return <>
     <SourceGroup sources={sources} onOpenSource={url => openSource(url, t)} alwaysSeparate preserveLabels/>
@@ -642,10 +650,11 @@ function HistoryArticle({article}) {
       {language !== 'tr' && !article.localized && <Text style={styles.meta}>{t('Bu bölümün metinleri Türkçe.')}</Text>}
       <Text selectable style={styles.body}>{article.introduction}</Text>
     </View>
-    {article.sections.map(([heading, text, [label, url]]) => <View key={heading} style={styles.article}>
+    {article.sections.map(([heading, text, source]) => <View key={heading} style={styles.article}>
       <Text accessibilityRole="header" style={styles.section}>{heading}</Text>
       <Text selectable style={styles.body}>{text}</Text>
-      <Source url={url} label={label} shortLabel={'[' + (sources.findIndex(source => source[1] === url) + 1) + ']'}/>
+      {!!source?.[1] && <Source url={source[1]} label={source[0]}
+        shortLabel={'[' + (sources.findIndex(item => item[1] === source[1]) + 1) + ']'}/>}
     </View>)}
   </>;
 }

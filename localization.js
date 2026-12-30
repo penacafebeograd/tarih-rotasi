@@ -149,6 +149,16 @@ const strings = {
   'Kıtalar arası ticaret ve göç': ['Trade and Migration Across Continents', 'Торговля и миграция между континентами', 'Comercio y migración entre continentes', 'Commerce et migrations intercontinentaux', 'Handel und Migration zwischen Kontinenten'],
   'Sanayi ve modern dünyanın dönüşümü': ['Industry and the Modern World', 'Промышленность и современный мир', 'Industria y mundo moderno', 'Industrie et monde moderne', 'Industrie und moderne Welt'],
   'Çizgiler hareketin yaklaşık yönünü gösterir.': ['Lines show approximate directions of movement.', 'Линии показывают примерное направление движения.', 'Las líneas muestran direcciones aproximadas.', 'Les lignes indiquent les directions approximatives.', 'Linien zeigen ungefähre Bewegungsrichtungen.'],
+  'Çıkış ve varış bölgelerini ve tarihsel sonuçlarını incele.': ['Explore origins, destinations, and their historical outcomes.', 'Изучите исходные регионы, направления и исторические последствия.', 'Explora los lugares de origen, destino y sus consecuencias históricas.', 'Explorez les origines, les destinations et leurs conséquences historiques.', 'Entdecke Ausgangs- und Zielgebiete sowie ihre historischen Folgen.'],
+  'İncele': ['Explore', 'Изучить', 'Explorar', 'Explorer', 'Entdecken'],
+  'Hızlı geçiş': ['Quick jump', 'Быстрый переход', 'Salto rápido', 'Accès rapide', 'Schnellwahl'],
+  'Yer': ['Place', 'Место', 'Lugar', 'Lieu', 'Ort'],
+  'Dönemin başlıca devletleri': ['Major polities of this date', 'Крупнейшие государства эпохи', 'Principales entidades de la fecha', 'Principales puissances de la date', 'Wichtige Mächte dieser Zeit'],
+  'Ayrıntı görmek için küre üzerindeki bir devlet sınırına veya yer işaretine dokunun.': ['Select a polity boundary or site marker on the globe to inspect its historical record.', 'Выберите границу государства или точку на глобусе, чтобы увидеть справку.', 'Selecciona una frontera o un marcador en el globo para ver su ficha histórica.', 'Sélectionnez une frontière ou un repère sur le globe pour afficher sa fiche historique.', 'Wähle eine Grenze oder einen Ort auf dem Globus, um Details anzuzeigen.'],
+  'Küre verileri yüklenemedi': ['Unable to load globe data', 'Не удалось загрузить данные глобуса', 'No se pudieron cargar los datos del globo', 'Impossible de charger les données du globe', 'Globusdaten konnten nicht geladen werden'],
+  'Tekrar dene': ['Retry', 'Повторить', 'Reintentar', 'Réessayer', 'Erneut versuchen'],
+  'Görsel yüklenemedi': ['Image unavailable', 'Изображение недоступно', 'Imagen no disponible', 'Image indisponible', 'Bild nicht verfügbar'],
+  'Konu': ['topic', 'тема', 'tema', 'sujet', 'Thema'],
 };
 
 export function translate(language, text) {

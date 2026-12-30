@@ -6,11 +6,11 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.tarihrotasi.app",
-      "versionCode": 5
+      "versionCode": 8
     },
     "ios": {
       "bundleIdentifier": "com.tarihrotasi.app",
-      "buildNumber": "11",
+      "buildNumber": "12",
       "config": {
         "usesNonExemptEncryption": false
       }

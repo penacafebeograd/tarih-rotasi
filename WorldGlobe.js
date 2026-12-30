@@ -19,7 +19,7 @@ import {mapEnglish} from './map-context-en';
 const sourceUrl = 'https://doi.org/10.1038/s41597-025-04516-9';
 const licenceUrl = 'https://creativecommons.org/licenses/by/4.0/';
 const naturalEarth = 'https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/';
-const rasterYears = [550, 570, 630, 682, 744, 840, 1040, 1071, 1453, 1517, 1683, 1699, 1878, 1913, 1923];
+export const rasterYears = [550, 570, 630, 682, 744, 840, 1040, 1071, 1453, 1517, 1683, 1699, 1878, 1913, 1923];
 const years = [...new Set([...Object.keys(data.timeline), ...Object.keys(preStateSites)].map(Number))].sort((a, b) => a - b);
 const frames = new Map(history.map((frame, index) => [rasterYears[index], {frame, index}]));
 const globeSource = {html: globeDocument};
@@ -58,6 +58,13 @@ function Control({label, symbol, compact, onPress, styles, selected, disabled}) 
 const formatYear = (year, language) => year >= 0 ? String(year) :
   mapLanguage(language) === 'tr' ? 'MÖ ' + -year : -year + ' BCE';
 
+const formatYearRange = (from, to, language) => {
+  const start = from == null ? '' : formatYear(from, language);
+  const end = to == null ? '' : formatYear(to, language);
+  if (!start || !end || start === end) return start || end;
+  return start + '–' + end;
+};
+
 export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapModes, onYearChange, onOpenSource, onOpenRepublic, onOpenDynasty}) {
   const {colors, dark, language, t} = usePreferences();
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
@@ -69,6 +76,8 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
     return Math.max(0, years.indexOf(requested));
   });
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [borders, setBorders] = useState(true);
   const [markers, setMarkers] = useState(true);
   const [archaeology, setArchaeology] = useState(true);
@@ -76,6 +85,26 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
   const year = years[index];
+
+  const failLoad = () => {
+    setReady(false);
+    setPlaying(false);
+    setLoadError(true);
+  };
+  useEffect(() => {
+    if (ready || loadError) return;
+    const timeout = setTimeout(() => {
+      setPlaying(false);
+      setLoadError(true);
+    }, 15000);
+    return () => clearTimeout(timeout);
+  }, [ready, loadError, attempt]);
+
+  const retry = () => {
+    setLoadError(false);
+    setAttempt(value => value + 1);
+  };
+
   const chapter = globeContext[year];
   const existing = frames.get(year);
   const context = chapter || (existing && mapContext[existing.frame.year]);
@@ -86,7 +115,7 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
   const areas = useMemo(() => (data.timeline[year] || []).map(id => {
     const record = data.polities[id];
     if (record.name === 'First Hellenic Republic' && year >= 1832 && year < 1924) {
-      return {...record, name: language === 'tr' ? 'Yunanistan Krallığı' : 'Kingdom of Greece',
+      return {...record, name: mapLanguage(language) === 'tr' ? 'Yunanistan Krallığı' : 'Kingdom of Greece',
         sourceName: 'Kingdom of Greece', sources: [greeceSource]};
     }
     return {...record, name: polityName(language, record.name), sourceName: record.name};
@@ -136,14 +165,14 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
   };
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !ready) return;
     if (index === years.length - 1) {
       setPlaying(false);
       return;
     }
     const timer = setTimeout(() => changeDate(index + 1), 1900);
     return () => clearTimeout(timer);
-  }, [index, playing]);
+  }, [index, playing, ready]);
 
   const choose = (kind, itemIndex, focus = false) => {
     setPlaying(false);
@@ -157,11 +186,13 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
   };
 
   const jump = target => {
+    const nextIndex = years.indexOf(target);
+    if (nextIndex < 0) return;
     setPlaying(false);
     const focus = preStateFocus[target] || globeContext[target]?.focus || [43, 29, 2.2];
     if (ready) send('window.focusGlobe(' + focus.join(',') + ')');
     else pendingFocus.current = focus;
-    changeDate(years.indexOf(target));
+    changeDate(nextIndex);
   };
 
   const needle = normalize(query.trim());
@@ -170,6 +201,7 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
     ...areas.map((item, i) => ({name:item.name, kind:'area', i})),
   ].filter(item => normalize(item.name).includes(needle) ||
     normalize((item.kind === 'place' ? places : areas)[item.i].sourceName).includes(needle)).slice(0, 6) : [];
+  const topAreas = areas.filter(area => !area.name.startsWith('(')).slice(0, 10);
   const feature = selected?.kind === 'area' ? areas[selected.index] : selected && places[selected.index];
   const dynasty = selected?.kind === 'area' && dynastyForPolity(feature?.sourceName);
   const links = feature?.sources || (feature?.wiki ? [['Wikipedia · ' + feature.name,
@@ -178,7 +210,10 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
   const onMessage = event => {
     try {
       const message = JSON.parse(event.nativeEvent.data);
-      if (message.type === 'ready') setReady(true);
+      if (message.type === 'ready') {
+        setLoadError(false);
+        setReady(true);
+      }
       if (message.type === 'selection' && message.year === year) {
         setPlaying(false);
         setSelected(message.hit);
@@ -195,6 +230,7 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
       <Control compact label={mapTerm(language, 'Yerler ve rotalar')} selected={markers} onPress={() => setMarkers(!markers)} styles={styles}/>
       {!!preStateSites[year] && <Control compact label={mapTerm(language, 'Arkeolojik bulgular')} selected={archaeology}
         onPress={() => setArchaeology(!archaeology)} styles={styles}/>}
+      <Text style={styles.caption}>{t('Hızlı geçiş')}</Text>
       <Control compact label={mapTerm(language, 'İnsanlık tarihinin başına git')} onPress={() => jump(years[0])} styles={styles}/>
       <Control compact label="1000" onPress={() => jump(1000)} styles={styles}/>
       <Control compact label="1850" onPress={() => jump(1850)} styles={styles}/>
@@ -205,12 +241,16 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
       {year <= -3000 && <Text style={styles.caption}>{mapTerm(language,
         'Boş alanlar, insan yaşamadığını göstermez. Noktalar seçili arkeolojik kanıtlardır.')}</Text>}
       <View style={styles.viewport}>
-        <WebView ref={web} source={globeSource} originWhitelist={['about:blank']} onMessage={onMessage}
+        <WebView key={attempt} ref={web} onError={failLoad} onContentProcessDidTerminate={failLoad}
+          onRenderProcessGone={failLoad} source={globeSource} originWhitelist={['about:blank']} onMessage={onMessage}
           onShouldStartLoadWithRequest={({url}) => url === 'about:blank'} style={styles.web}
           scrollEnabled={false} nestedScrollEnabled setSupportMultipleWindows={false} allowFileAccess={false}
           mixedContentMode="never" allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
           accessibilityLabel={t('Döndürülebilir dünya haritası')}/>
-        {!ready && <Text style={styles.loading}>{t('Küre hazırlanıyor')}</Text>}
+        {loadError ? <View style={styles.error}>
+          <Text accessibilityRole="alert" style={styles.controlText}>{t('Küre verileri yüklenemedi')}</Text>
+          <Control label={t('Tekrar dene')} onPress={retry} styles={styles}/>
+        </View> : !ready && <Text style={styles.loading}>{t('Küre hazırlanıyor')}</Text>}
       </View>
       <Slider accessibilityLabel={t('Yıl çubuğu')} accessibilityValue={{text:displayYear, now:index, min:0, max:years.length - 1}}
         minimumValue={0} maximumValue={years.length - 1} step={1} value={index}
@@ -228,9 +268,17 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
         <Control symbol="+" label={t('Yakınlaştır')} onPress={() => send('window.zoomGlobe(1.4)')} styles={styles}/>
         <Control symbol="⌖" label={t('Haritayı sıfırla')} onPress={() => send('window.focusGlobe(22,42,1)')} styles={styles}/>
       </ScrollView>
+      {!feature && ready && <Text style={styles.caption}>{t('Ayrıntı görmek için küre üzerindeki bir devlet sınırına veya yer işaretine dokunun.')}</Text>}
     </View>
-    <TextInput value={query} onChangeText={setQuery} placeholder={t('Kürede yer veya bölge ara')}
-      accessibilityLabel={t('Kürede yer veya bölge ara')} placeholderTextColor={colors.muted} autoCorrect={false} style={styles.search}/>
+    <View style={styles.search}>
+      <TextInput value={query} onChangeText={setQuery} placeholder={t('Kürede yer veya bölge ara')}
+        accessibilityLabel={t('Kürede yer veya bölge ara')} placeholderTextColor={colors.muted}
+        autoCorrect={false} style={styles.searchInput}/>
+      {!!query && <Pressable accessibilityRole="button" accessibilityLabel={t('Aramayı temizle')}
+        onPress={() => setQuery('')} style={styles.clearButton}>
+        <Text style={styles.clearText}>×</Text>
+      </Pressable>}
+    </View>
     {!!needle && <View style={styles.row}>
       {matches.length ? matches.map(item => <Control key={item.kind + item.i} label={item.name}
         onPress={() => {choose(item.kind, item.i, true); setQuery('');}} styles={styles}/>)
@@ -241,13 +289,28 @@ export function WorldGlobe({initialPosition, initialYear, initialDynasty, mapMod
       <Text style={styles.caption}>{mapTerm(language, 'Çizgiler hareketin yaklaşık yönünü gösterir.')}</Text>
       <SourceGroup alwaysSeparate sources={route.sources} onOpenSource={onOpenSource}/>
     </View>}
+    {!!topAreas.length && <View style={styles.card}>
+      <Text accessibilityRole="header" style={styles.section}>{t('Dönemin başlıca devletleri')}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.placeRow}>
+        {topAreas.map(area => {
+          const i = areas.indexOf(area);
+          return <Control key={i} label={area.name} selected={feature === area}
+            onPress={() => choose('area', i, true)} styles={styles}/>;
+        })}
+      </ScrollView>
+    </View>}
     {!!places.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.placeRow}>
       {places.map((place, i) => <Control key={place.name} label={place.name} selected={feature === place}
         onPress={() => choose('place', i, true)} styles={styles}/>)}
     </ScrollView>}
     {feature && <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>{feature.name}</Text>
-      {!!feature.from && <Text style={styles.caption}>{mapTerm(language, 'Geometrinin veri aralığı')} · {feature.from}–{feature.to}</Text>}
+      <View style={styles.featureHeading}>
+        <Text accessibilityRole="header" style={[styles.title, {flex:1}]}>{feature.name}</Text>
+        <Control symbol="×" label={t('Kapat')} onPress={() => setSelected(null)} styles={styles}/>
+      </View>
+      {(feature.from != null || feature.to != null) && <Text style={styles.caption}>
+        {mapTerm(language, 'Geometrinin veri aralığı')} · {formatYearRange(feature.from, feature.to, language)}
+      </Text>}
       {feature.text && <Text style={styles.body}>{feature.text}</Text>}
       {dynasty && <Control label={t('Hanedanı aç')} onPress={() => onOpenDynasty(dynasty, feature.sourceName)} styles={styles}/>}
       <SourceGroup alwaysSeparate sources={links} onOpenSource={onOpenSource}/>
@@ -299,8 +362,13 @@ const makeStyles = (colors, dark) => StyleSheet.create({
   loading:{position:'absolute', top:16, left:12, color:colors.ink},
   slider:{width:'100%', height:42},
   controls:{flexGrow:1, flexDirection:'row', justifyContent:'space-around'},
-  search:{borderColor:colors.line, borderWidth:1, borderRadius:9, backgroundColor:colors.surface,
-    color:colors.ink, minHeight:46, paddingHorizontal:12},
+  error:{...StyleSheet.absoluteFillObject, alignItems:'center', justifyContent:'center', gap:12, backgroundColor:colors.surface},
+  search:{flexDirection:'row', alignItems:'center', borderColor:colors.line, borderWidth:1, borderRadius:9,
+    backgroundColor:colors.surface, minHeight:46, paddingLeft:12, paddingRight:4},
+  searchInput:{flex:1, color:colors.ink, minHeight:44, paddingVertical:10},
+  clearButton:{width:44, height:44, alignItems:'center', justifyContent:'center'},
+  clearText:{fontSize:22, color:colors.green},
+  featureHeading:{flexDirection:'row', alignItems:'center', gap:8},
   placeRow:{gap:6},
   paragraph:{gap:5, paddingTop:9},
   body:{fontSize:15, lineHeight:23, color:colors.ink},

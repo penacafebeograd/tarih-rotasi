@@ -9,12 +9,17 @@ import {mapFrames} from './map-frames';
 import {contextSections, mapContext} from './map-context';
 import {mapTranslation} from './map-translation';
 import {usePreferences} from './preferences';
-import {WorldGlobe} from './WorldGlobe';
+import {rasterYears, WorldGlobe} from './WorldGlobe';
 import {mapLanguage, mapTerm} from './map-labels';
 import {mapEnglish} from './map-context-en';
 
 const basemapSource = 'https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/';
 const last = history.length - 1;
+function nearestRasterIndex(year) {
+  return rasterYears.reduce((best, value, index) =>
+    Math.abs(value - year) < Math.abs(rasterYears[best] - year) ? index : best, 0);
+}
+
 const symbols = {
   context: ['Siyasî bağlam', '#AA9980'],
   control: ['Denetim alanı', '#699983'],
@@ -145,7 +150,16 @@ export function HistoryMap({position, setPosition, view, setView, globeYear, glo
   const mapModes = <View style={styles.switcher} accessibilityRole="tablist">
     {[['region', 'Bölge'], ['world', 'Dünya'], ['globe', 'Küre']].map(([id, label]) => (
       <Pressable key={id} accessibilityRole="tab" accessibilityState={{selected: view === id}}
-        onPress={() => {setPlaying(false); setView(id);}} style={styles.switchButton}>
+        onPress={() => {
+          setPlaying(false);
+          if (view === 'globe' && id !== 'globe' && globeYear != null) {
+            setPosition(nearestRasterIndex(globeYear));
+          } else if (view !== 'globe' && id === 'globe' && globeYear != null &&
+                     position !== nearestRasterIndex(globeYear)) {
+            onGlobeYearChange(rasterYears[position]);
+          }
+          setView(id);
+        }} style={styles.switchButton}>
         <Text style={[styles.switchText, view === id && styles.active]}>{t(label)}</Text>
       </Pressable>
     ))}

@@ -11,14 +11,20 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
   const grid = window.d3.geoGraticule10();
   const sphere = {type: 'Sphere'};
   const pointers = new Map();
-  const terrainSize = 256;
-  const terrainCanvas = document.createElement('canvas');
-  terrainCanvas.width = terrainCanvas.height = terrainSize;
-  const terrainContext = terrainCanvas.getContext('2d');
-  const terrainPixels = terrainContext.createImageData(terrainSize, terrainSize);
+  function createTerrain(size) {
+    const buffer = document.createElement('canvas');
+    buffer.width = buffer.height = size;
+    const ctx = buffer.getContext('2d');
+    return {canvas: buffer, context: ctx, pixels: ctx.createImageData(size, size), size};
+  }
+  const fullTerrain = createTerrain(256);
+  const movingTerrain = createTerrain(112);
+  let interacting = false;
+  let settleTimer;
   const texture = new Image();
   let texturePixels, textureWidth, textureHeight;
   let areaCenters = [];
+  let areaHues = [];
   let longitude = -22;
   let latitude = 42;
   let zoom = 1;
@@ -59,6 +65,8 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
 
   function drawRelief(dark) {
     if (!texturePixels) return;
+    const {canvas: terrainCanvas, context: terrainContext, pixels: terrainPixels, size: terrainSize} =
+      interacting ? movingTerrain : fullTerrain;
     const phi = latitude * Math.PI / 180;
     const sin = Math.sin(phi), cos = Math.cos(phi);
     const lon = -longitude / 360 + .5;
@@ -107,7 +115,9 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
     }
     for (const [name, coordinate, marker] of candidates) {
       if (!coordinate || !pointVisible(coordinate)) continue;
-      const [x, y] = projection(coordinate);
+      const projected = projection(coordinate);
+      if (!projected) continue;
+      const [x, y] = projected;
       context.font = (marker ? '600 11px' : 'bold 11px') + ' sans-serif';
       const w = context.measureText(name).width;
       const left = marker ? x + 7 : x - w / 2, top = y - (marker ? 15 : 9);
@@ -141,7 +151,7 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
 
     if (frame.borders) frame.areas.forEach((record, index) => {
       const active = selected?.kind === 'area' && selected.index === index;
-      const hue = Array.from(record.name).reduce((sum, character) => sum + character.charCodeAt(0), 0) % 360;
+      const hue = areaHues[index];
       const fill = 'hsla(' + hue + ', 38%, ' + (dark ? 60 : 40) + '%, 0.22)';
       const stroke = 'hsla(' + hue + ', 37%, ' + (dark ? 82 : 31) + '%, 0.75)';
       drawGeometry(record.geometry, active ? (dark ? '#e8bd696b' : '#ffe1a27a') : fill, active ? '#8a4d21' : stroke, active ? 1.65 : .8);
@@ -170,7 +180,9 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
     }
     frame.places.forEach((place, index) => {
       if (place.visible === false || !pointVisible(place.coordinates)) return;
-      const [x, y] = projection(place.coordinates);
+      const projected = projection(place.coordinates);
+      if (!projected) return;
+      const [x, y] = projected;
       const active = selected?.kind === 'place' && selected.index === index;
       context.beginPath();
       const radius = active ? 6 : 4;
@@ -189,8 +201,10 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
     });
     drawLabels(dark);
     const activePlace = selected?.kind === 'place' ? frame.places[selected.index] : null;
-    if (activePlace && activePlace.visible !== false && pointVisible(activePlace.coordinates)) {
-      const [x, y] = projection(activePlace.coordinates);
+    const activeProjected = activePlace && activePlace.visible !== false && pointVisible(activePlace.coordinates)
+      ? projection(activePlace.coordinates) : null;
+    if (activeProjected) {
+      const [x, y] = activeProjected;
       context.font = 'bold 12px sans-serif';
       context.textAlign = x + context.measureText(activePlace.name).width + 10 > width ? 'right' : 'left';
       const offset = context.textAlign === 'right' ? -9 : 9;
@@ -223,24 +237,28 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
     let closest = 19;
     frame.places.forEach((place, index) => {
       if (place.visible === false || !pointVisible(place.coordinates)) return;
-      const [px, py] = projection(place.coordinates);
+      const projected = projection(place.coordinates);
+      if (!projected) return;
+      const [px, py] = projected;
       const distance = Math.hypot(px - x, py - y);
       if (distance < closest) {
         hit = {kind: 'place', index};
         closest = distance;
       }
     });
-    if (!hit && frame.borders) {
+    if (!hit && frame.borders && projection.invert) {
       const position = projection.invert([x, y]);
-      for (let index = frame.areas.length - 1; index >= 0; index--) {
-        if (window.d3.geoContains(frame.areas[index].geometry, position)) {
-          hit = {kind: 'area', index};
-          break;
+      if (position?.every(Number.isFinite)) {
+        for (let index = frame.areas.length - 1; index >= 0; index--) {
+          if (window.d3.geoContains(frame.areas[index].geometry, position)) {
+            hit = {kind: 'area', index};
+            break;
+          }
         }
       }
     }
     selected = hit;
-    window.ReactNativeWebView.postMessage(JSON.stringify({type: 'selection', hit, year: frame.year}));
+    window.ReactNativeWebView?.postMessage(JSON.stringify({type: 'selection', hit, year: frame.year}));
     update();
   }
 
@@ -249,9 +267,19 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
     update();
   }
 
+  // Render fewer terrain pixels during a gesture, then restore full detail.
+  function markInteracting() {
+    interacting = true;
+    if (settleTimer) clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      interacting = false;
+      update();
+    }, 130);
+  }
+
   canvas.addEventListener('pointerdown', event => {
     canvas.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, {x:event.offsetX, y:event.offsetY, moved:false});
+    pointers.set(event.pointerId, {x:event.offsetX, y:event.offsetY, downX:event.offsetX, downY:event.offsetY, moved:false});
     if (pointers.size === 2) {
       const [a, b] = pointers.values();
       a.moved = b.moved = true;
@@ -263,10 +291,11 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
     if (!current) return;
     const x = event.offsetX, y = event.offsetY;
     if (pointers.size === 1) {
+      if (!current.moved && Math.hypot(x - current.downX, y - current.downY) <= 5) return;
+      current.moved = true;
       const sensitivity = 85 / (radius * zoom);
       longitude = (longitude + (x - current.x) * sensitivity) % 360;
       latitude = Math.max(-85, Math.min(85, latitude + (y - current.y) * sensitivity));
-      if (Math.abs(event.movementX) + Math.abs(event.movementY) > 0 || x !== current.x || y !== current.y) current.moved = true;
     }
     current.x = x;
     current.y = y;
@@ -276,10 +305,15 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
       if (pinchDistance && distance) changeZoom(distance / pinchDistance);
       pinchDistance = distance;
     }
+    markInteracting();
     update();
   });
   canvas.addEventListener('pointerup', event => {
-    if (pointers.size === 1 && !pointers.get(event.pointerId)?.moved) select(event.offsetX, event.offsetY);
+    const pointer = pointers.get(event.pointerId);
+    if (pointers.size === 1 && pointer && !pointer.moved &&
+        Math.hypot(event.offsetX - pointer.downX, event.offsetY - pointer.downY) <= 5) {
+      select(event.offsetX, event.offsetY);
+    }
     pointers.delete(event.pointerId);
     pinchDistance = 0;
   });
@@ -289,30 +323,50 @@ const globeProgram = String.raw`(function startGlobe(landGeometry, terrainUrl) {
   });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
+    markInteracting();
     changeZoom(event.deltaY < 0 ? 1.13 : 1 / 1.13);
   }, {passive:false});
+
+  function areaCenter(record) {
+    if (!record?.geometry) return null;
+    try {
+      const center = window.d3.geoCentroid(record.geometry);
+      return center.every(Number.isFinite) ? center : null;
+    } catch {
+      return null;
+    }
+  }
+
   window.setGlobeFrame = (next, hit) => {
     frame = next;
     selected = hit;
     areaCenters = next.areas.map(record => {
-      const center = window.d3.geoCentroid(record.geometry);
-      return window.d3.geoContains(record.geometry, center) ? center : null;
+      const center = areaCenter(record);
+      return center && window.d3.geoContains(record.geometry, center) ? center : null;
     });
+    areaHues = next.areas.map(record =>
+      Array.from(record.name).reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360);
     update();
   };
   window.setGlobeSelection = hit => { selected = hit; update(); };
-  window.zoomGlobe = changeZoom;
-  window.focusGlobe = (lon, lat, scale) => { longitude = -lon; latitude = lat; zoom = scale; update(); };
+  window.zoomGlobe = factor => {
+    markInteracting();
+    changeZoom(factor);
+  };
+  window.focusGlobe = (lon, lat, scale) => {
+    if (![lon, lat, scale].every(Number.isFinite)) return;
+    longitude = -lon;
+    latitude = Math.max(-85, Math.min(85, lat));
+    zoom = Math.min(4.5, Math.max(1, scale));
+    update();
+  };
   window.focusGlobeArea = index => {
-    const area = frame.areas[index];
-    if (area) {
-      const [lon, lat] = window.d3.geoCentroid(area.geometry);
-      if (Number.isFinite(lon) && Number.isFinite(lat)) window.focusGlobe(lon, lat, 2.4);
-    }
+    const center = areaCenter(frame.areas[index]);
+    if (center) window.focusGlobe(center[0], center[1], 2.4);
   };
   window.addEventListener('resize', resize);
   resize();
-  window.ReactNativeWebView.postMessage(JSON.stringify({type: 'ready'}));
+  window.ReactNativeWebView?.postMessage(JSON.stringify({type: 'ready'}));
 })`;
 
 export const globeDocument = `<!doctype html>

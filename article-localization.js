@@ -20,7 +20,7 @@ const sourcePublishers = {
 };
 
 export function localizeSource([label, url], language) {
-  if (language !== 'en') return [label, url];
+  if (!url || language !== 'en') return [label, url];
   const hostname = (url.match(/^https?:\/\/([^/:?#]+)/i)?.[1] || '').replace(/^www\./, '');
   const domain = Object.keys(sourcePublishers).find(key => hostname === key || hostname.endsWith('.' + key));
   const publisher = domain ? sourcePublishers[domain] : hostname;
@@ -32,11 +32,14 @@ export function localizeTopicTitle(title, language) {
 }
 
 export function localizeArticle(title, original, language) {
-  if (language !== 'en' || !english[title]) return original;
+  if (language !== 'en' || !english[title] || !original) return original;
   const [, years, introduction, ...sections] = english[title];
   return {
     years, introduction, localized: true,
-    sections: sections.map(([heading, body], index) => [heading, body, localizeSource(original.sections[index][2], language)]),
-    sources: original.sources.map(source => localizeSource(source, language)),
+    sections: sections.map(([heading, body], index) => {
+      const source = original.sections?.[index]?.[2];
+      return [heading, body, source && localizeSource(source, language)];
+    }),
+    sources: (original.sources || []).filter(source => source?.[1]).map(source => localizeSource(source, language)),
   };
 }

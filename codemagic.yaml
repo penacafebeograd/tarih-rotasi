@@ -22,14 +22,22 @@ workflows:
       - name: Adopt the UIKit scene lifecycle
         script: |
           python3 - <<'PY'
+          import json
           import plistlib
+          import re
           from pathlib import Path
 
-          app_delegate, = Path('ios').glob('*/AppDelegate.swift')
+          delegates = list(Path('ios').glob('*/AppDelegate.swift'))
+          if len(delegates) != 1:
+              raise SystemExit(f'Expected one AppDelegate.swift, found {delegates}')
+          app_delegate = delegates[0]
           source = app_delegate.read_text()
-          start = source.index('#if os(iOS) || os(tvOS)\n    window = UIWindow')
-          end = source.index('#endif', start) + len('#endif')
-          source = source[:start] + source[end:]
+          window_setup = re.compile(
+              r'(?m)^[ \t]*#if os\(iOS\) \|\| os\(tvOS\)\s+window\s*=\s*UIWindow\b[^#]*?^[ \t]*#endif\b'
+          )
+          source, count = window_setup.subn('', source)
+          if count != 1:
+              raise SystemExit(f'Expected one UIWindow setup block in AppDelegate.swift, found {count}')
           app_delegate.write_text(source + '''
           @objc(MappedAgesSceneDelegate)
           final class MappedAgesSceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -51,7 +59,7 @@ workflows:
 
           info_path = app_delegate.with_name('Info.plist')
           info = plistlib.loads(info_path.read_bytes())
-          info['CFBundleVersion'] = '11'
+          info['CFBundleVersion'] = json.loads(Path('app.json').read_text())['expo']['ios']['buildNumber']
           info['UIApplicationSceneManifest'] = {
               'UIApplicationSupportsMultipleScenes': False,
               'UISceneConfigurations': {
