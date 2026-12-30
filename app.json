@@ -10,14 +10,14 @@
     },
     "ios": {
       "bundleIdentifier": "com.tarihrotasi.app",
-      "buildNumber": "12",
+      "buildNumber": "13",
       "config": {
         "usesNonExemptEncryption": false
       }
     },
     "icon": "./assets/app-icon.png",
     "owner": "penabeograds-team",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "extra": {
       "eas": {
         "projectId": "b153a1bb-dfa9-4b0b-9aa0-479e97dfb1df"
